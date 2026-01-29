@@ -1,5 +1,8 @@
 .vscode
+.serena
 
 node_modules
 
 data
+# next-agents-md
+.next-docs/

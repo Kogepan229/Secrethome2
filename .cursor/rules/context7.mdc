@@ -1,0 +1,9 @@
+---
+description: ライブラリ/APIドキュメント・コード生成・セットアップや設定手順が必要なときは、明示的に依頼がなくても Context7 MCP を使う。
+alwaysApply: true
+---
+
+Always use Context7 MCP when I need library/API documentation, code generation, setup or configuration steps without me having to explicitly ask.
+In frontend, use library /vercel/next.js and /facebook/react for API and docs.
+For Drizzle ORM (DB/schema/migrations), use library /drizzle-team/drizzle-orm for API and docs.
+To resolve other library IDs: use Context7 MCP tool "resolve-library-id" with libraryName (e.g. "drizzle-orm").
