@@ -1,18 +1,36 @@
 import { ContentsGridHeader } from "@/components/ContentsGridHeader";
 import { FormContainer } from "@/components/form/FormContainer";
+import { getRoomType } from "@/features/room/common/utils/rooms";
+import { ImageUploadForm } from "@/features/room/image/components/ImageUploadForm";
 import { getTagGroupsInRoom } from "@/features/room/tag/utils/tag";
 import { VideoUploadForm } from "@/features/room/video/components/VideoUploadForm";
 
 export default async function UploadContentPage({ params }: { params: Promise<{ roomId: string }> }) {
   const { roomId } = await params;
+  const roomType = await getRoomType(roomId);
   const tagGroups = getTagGroupsInRoom(roomId);
 
-  return (
-    <main>
-      <FormContainer>
-        <ContentsGridHeader title="動画アップロード" />
-        <VideoUploadForm roomId={(await params).roomId} tagGroups={tagGroups} />
-      </FormContainer>
-    </main>
-  );
+  if (roomType === "video") {
+    return (
+      <main>
+        <FormContainer>
+          <ContentsGridHeader title="動画アップロード" />
+          <VideoUploadForm roomId={(await params).roomId} tagGroups={tagGroups} />
+        </FormContainer>
+      </main>
+    );
+  }
+
+  if (roomType === "image") {
+    return (
+      <main>
+        <FormContainer>
+          <ContentsGridHeader title="画像アップロード" />
+          <ImageUploadForm roomId={(await params).roomId} tagGroups={tagGroups} />
+        </FormContainer>
+      </main>
+    );
+  }
+
+  return <div>ルームが存在しません</div>;
 }

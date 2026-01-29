@@ -15,11 +15,14 @@ use upload_video::{
     start_video_processing_worker, upload_video_chunk_handler, upload_video_start_handler,
 };
 
+use crate::upload_images::{upload_images_image_handler, upload_images_start_handler};
+
 mod config;
 mod error;
 mod filehash;
 mod files;
 mod middleware;
+mod upload_images;
 mod upload_thumbnail;
 mod upload_video;
 
@@ -57,6 +60,8 @@ async fn main() -> std::io::Result<()> {
             .service(upload_thumbnail_handler)
             .service(upload_video_start_handler)
             .service(upload_video_chunk_handler)
+            .service(upload_images_start_handler)
+            .service(upload_images_image_handler)
             .service(test)
     })
     .bind(("127.0.0.1", CONFIG.port))?

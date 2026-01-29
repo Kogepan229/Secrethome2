@@ -109,3 +109,15 @@ export const contentVideoTable = pgTable("content_video_table", {
     .notNull(),
   videoId: text("video_id").notNull(),
 });
+
+export const contentImagesTable = pgTable(
+  "content_images_table",
+  {
+    contentId: text("content_id")
+      .references(() => contentsTable.id, { onDelete: "cascade" })
+      .notNull(),
+    imageId: text("image_id").notNull(),
+    index: serial("index").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.contentId, t.index] })],
+);
