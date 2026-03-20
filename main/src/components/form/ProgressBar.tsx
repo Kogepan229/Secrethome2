@@ -1,5 +1,5 @@
 "use client";
-import type { AxiosProgressEvent } from "axios";
+import type { Progress } from "ky";
 import { useCallback, useMemo, useRef, useState } from "react";
 
 export const useProgressBar = (enabled: boolean) => {
@@ -10,9 +10,9 @@ export const useProgressBar = (enabled: boolean) => {
     scrollRef.current?.scrollIntoView();
   }, []);
 
-  const onProgress = useCallback((progressEvent: AxiosProgressEvent) => {
-    if (!progressEvent.total) return;
-    setProgress(Math.round((progressEvent.loaded / progressEvent.total) * 100));
+  const onProgress = useCallback((upload: Progress) => {
+    if (!upload.totalBytes) return;
+    setProgress(Math.round((upload.transferredBytes / upload.totalBytes) * 100));
   }, []);
 
   const progressBar = useMemo(
