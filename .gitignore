@@ -1,5 +1,6 @@
 .vscode
 .serena
+.agents
 
 node_modules
 
