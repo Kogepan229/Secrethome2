@@ -72,7 +72,7 @@ export function ImageUploadForm(props: ImageUploadFormProps) {
 
   return (
     <>
-      <Form {...getFormProps(form)}>
+      <Form {...getFormProps(form)} className="max-w-full">
         <FormInputText label="タイトル" field={fields.title} />
         <FormInputTextArea label="概要" field={fields.description} />
         <FormTag label={"タグ"} tagGroups={props.tagGroups} selectedTags={selectedTagList} setSelectedTags={setSelectedTagList} />

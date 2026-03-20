@@ -24,7 +24,7 @@ export default async function UploadContentPage({ params }: { params: Promise<{ 
   if (roomType === "image") {
     return (
       <main>
-        <FormContainer>
+        <FormContainer className="max-w-6xl">
           <ContentsGridHeader title="画像アップロード" />
           <ImageUploadForm roomId={(await params).roomId} tagGroups={tagGroups} />
         </FormContainer>
