@@ -5,7 +5,9 @@
 AGENTS.override.md
 
 node_modules
+.env.production
 
 data
+backups
 # next-agents-md
 .next-docs/

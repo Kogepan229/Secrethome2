@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE content_video_table SET video_id = $1 WHERE content_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "78adee82a48c57675794efec8a486e129817c75a4a53fdd6bc56632a32fbfd77"
+}

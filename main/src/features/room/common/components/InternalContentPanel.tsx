@@ -64,6 +64,7 @@ export function InternalContentPanel({
           <Link href={contentLink} className="block relative w-full h-full">
             <Image
               src={getThumbnailUrl(content.thumbnailId ?? "")}
+              unoptimized
               fill
               sizes="(max-width: 640px) 100vw, (max-width: 768px) 50vw, (max-width: 1024px) 33vw, 25vw"
               className="object-cover"

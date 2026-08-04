@@ -1,0 +1,35 @@
+FROM node:22-bookworm-slim AS builder
+
+RUN npm install --global pnpm@10.32.1
+
+WORKDIR /app
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY main/package.json ./main/package.json
+RUN pnpm install --frozen-lockfile
+
+COPY main ./main
+
+ARG NEXT_PUBLIC_FILES_URL=/files
+ENV NEXT_PUBLIC_FILES_URL=$NEXT_PUBLIC_FILES_URL
+
+RUN pnpm --filter main build
+
+FROM node:22-bookworm-slim AS runner
+
+ENV NODE_ENV=production
+
+RUN npm install --global pnpm@10.32.1
+
+WORKDIR /app
+
+COPY --from=builder --chown=node:node /app/package.json /app/pnpm-lock.yaml /app/pnpm-workspace.yaml ./
+COPY --from=builder --chown=node:node /app/node_modules ./node_modules
+COPY --from=builder --chown=node:node /app/main ./main
+
+WORKDIR /app/main
+USER node
+
+EXPOSE 3000
+
+CMD ["pnpm", "start", "--hostname", "0.0.0.0", "--port", "3000"]

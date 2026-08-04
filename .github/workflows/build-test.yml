@@ -1,18 +1,22 @@
-name: build-test
+name: Build and test
 
-on: push
+on:
+  push:
+  pull_request:
 
 jobs:
-  build-frontend:
+  build-and-check:
     runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgres://secrethome:secrethome@127.0.0.1:60232/secrethome
 
     services:
       db:
-        image: postgres
+        image: postgres:17
         ports:
           - 60232:5432
         env:
-          POSTGRES_NAME: secrethome
+          POSTGRES_DB: secrethome
           POSTGRES_USER: secrethome
           POSTGRES_PASSWORD: secrethome
         options: >-
@@ -29,24 +33,28 @@ jobs:
         uses: pnpm/action-setup@v4
 
       - name: Setup node
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: "pnpm"
 
       - name: Install dependencies
-        run: pnpm install
+        run: pnpm install --frozen-lockfile
+
+      - name: Check database migrations
+        working-directory: main
+        run: pnpm run db:check
+
+      - name: Apply database migrations
+        working-directory: main
+        run: pnpm run db:migrate
 
       - name: Build frontend
         working-directory: main
         run: pnpm run build
 
-      - name: Push database
-        working-directory: main
-        run: pnpm drizzle-kit push
-
       - name: Setup rust-toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@1.94.0
 
       - name: Cache rust
         uses: Swatinem/rust-cache@v2
@@ -55,6 +63,16 @@ jobs:
 
       - name: Check backend
         working-directory: backend
-        env:
-          DATABASE_URL: postgres://secrethome:secrethome@127.0.0.1:60232/secrethome
-        run: cargo check
+        run: cargo check --locked
+
+      - name: Install SQLx CLI
+        run: >-
+          cargo install sqlx-cli
+          --version 0.9.0
+          --locked
+          --no-default-features
+          --features rustls,postgres
+
+      - name: Check SQLx metadata
+        working-directory: backend
+        run: cargo sqlx prepare --check -- --bin backend

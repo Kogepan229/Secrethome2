@@ -1,7 +1,7 @@
 use actix_cors::Cors;
 use actix_multipart::form::tempfile::TempFileConfig;
 use actix_web::{
-    App, HttpResponse, HttpServer, Responder,
+    App, HttpResponse, HttpServer, Responder, get,
     middleware::{Logger, from_fn},
     post, web,
 };
@@ -62,11 +62,17 @@ async fn main() -> std::io::Result<()> {
             .service(upload_video_chunk_handler)
             .service(upload_images_start_handler)
             .service(upload_images_image_handler)
+            .service(health)
             .service(test)
     })
-    .bind(("127.0.0.1", CONFIG.port))?
+    .bind((CONFIG.host.as_str(), CONFIG.port))?
     .run()
     .await
+}
+
+#[get("/health")]
+async fn health() -> impl Responder {
+    HttpResponse::Ok().finish()
 }
 
 #[post("/test")]

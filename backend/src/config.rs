@@ -5,10 +5,16 @@ use std::path::PathBuf;
 
 #[derive(Deserialize)]
 pub struct Config {
+    #[serde(default = "default_host")]
+    pub host: String,
     pub port: u16,
     pub database_url: String,
     pub data_dir: PathBuf,
     pub tmp_dir: Option<PathBuf>,
+}
+
+fn default_host() -> String {
+    "127.0.0.1".to_string()
 }
 
 impl Config {
@@ -22,6 +28,6 @@ impl Config {
 }
 
 pub static CONFIG: Lazy<Config> = Lazy::new(|| {
-    dotenvy::dotenv().expect("Failed to read .env file");
+    let _ = dotenvy::dotenv();
     Config::from_env().expect("Failed to load config.")
 });

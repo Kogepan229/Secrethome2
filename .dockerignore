@@ -1,0 +1,11 @@
+.git
+.agents
+.codex
+.next-docs
+.env.production
+**/.env
+**/.env.*.local
+**/node_modules
+**/.next
+**/target
+data
