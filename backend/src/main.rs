@@ -61,10 +61,6 @@ async fn main() -> std::io::Result<()> {
             .wrap(from_fn(log_internal_error))
             .app_data(temp_file_config)
             .app_data(web::Data::new(db_pool.clone()))
-            .service(actix_files::Files::new(
-                "files",
-                CONFIG.data_dir.join("contents"),
-            ))
             .service(create_upload_session_handler)
             .service(upload_session_part_handler)
             .service(finalize_upload_session_handler)
