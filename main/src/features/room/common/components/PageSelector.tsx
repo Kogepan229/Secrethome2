@@ -1,27 +1,21 @@
 import Link from "next/link";
-import { BasicButton } from "@/components/BasicButton";
-import { CONTENTS_NUM_PER_PAGE, getAvailableContentsCount } from "../utils/contents";
+import { buttonStyle } from "@/components/BasicButton";
 
-export async function PageSelector({
-  roomId,
+export function PageSelector({
   tagIds,
   baseURL,
   currentPageIndex,
+  totalPageNum,
 }: {
-  roomId: string;
-  tagIds: string[] | undefined;
+  tagIds: string[];
   baseURL: string;
   currentPageIndex: number;
+  totalPageNum: number;
 }) {
-  const count = await getAvailableContentsCount(roomId, tagIds);
-  console.log(count);
-  const totalPageNum = count === 0 ? 1 : Math.ceil(count / CONTENTS_NUM_PER_PAGE);
-
-  let pageNums = [];
+  if (totalPageNum <= 1) return null;
+  let pageNums: number[];
   if (totalPageNum <= 5) {
-    for (let i = 1; i <= totalPageNum; i++) {
-      pageNums.push(i);
-    }
+    pageNums = Array.from({ length: totalPageNum }, (_, index) => index + 1);
   } else if (currentPageIndex <= 2) {
     pageNums = [1, 2, 3, totalPageNum - 1, totalPageNum];
   } else if (currentPageIndex >= totalPageNum - 1) {
@@ -30,30 +24,29 @@ export async function PageSelector({
     pageNums = [1, currentPageIndex - 1, currentPageIndex, currentPageIndex + 1, totalPageNum];
   }
 
-  const buttons = pageNums.map((num) => {
-    let url = baseURL;
-    if (num !== 1) {
-      const params = new URLSearchParams();
-      params.set("page", num.toString());
-      if (url.includes("?")) {
-        url = `${url}&${params.toString()}`;
-      } else {
-        url = `${url}?${params.toString()}`;
-      }
-    }
-
-    return (
-      <Link href={url} key={num}>
-        <BasicButton className="w-12 h-11" color={currentPageIndex === num ? "primary" : "lightPrimary"}>
-          {num}
-        </BasicButton>
-      </Link>
-    );
-  });
-
-  if (buttons.length === 0) {
-    return null;
-  }
-
-  return <div className="flex w-full justify-center gap-1">{buttons}</div>;
+  return (
+    <nav aria-label="コンテンツ一覧のページ" className="flex flex-wrap justify-center gap-1">
+      {pageNums.map((number) => {
+        const params = new URLSearchParams();
+        for (const tagId of tagIds) params.append("tags", tagId);
+        if (number !== 1) params.set("page", number.toString());
+        const search = params.toString();
+        const selected = currentPageIndex === number;
+        return (
+          <Link
+            href={search ? `${baseURL}?${search}` : baseURL}
+            key={number}
+            aria-current={selected ? "page" : undefined}
+            aria-label={`${number} ページ`}
+            className={buttonStyle({
+              class: "flex h-11 min-w-10 items-center justify-center px-2",
+              color: selected ? "primary" : "lightPrimary",
+            })}
+          >
+            {number}
+          </Link>
+        );
+      })}
+    </nav>
+  );
 }

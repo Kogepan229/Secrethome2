@@ -1,23 +1,51 @@
-import { getContentTags } from "../../tag/utils/tag";
+import Image from "next/image";
+import Link from "next/link";
+import { getThumbnailUrl } from "@/utils/urls";
 import type { ContentSchema, TagSchema } from "../schema";
-import { InternalContentPanel } from "./InternalContentPanel";
 
-async function getTagsWithGroup(contentId: string) {
-  const tags = await getContentTags(contentId);
-
-  const tagsWithGroup: { [groupId: string]: TagSchema[] } = {};
-
+export function ContentPanel({ content, tags }: { content: ContentSchema; tags: TagSchema[] }) {
+  const contentsLink = `/${content.roomId}/contents`;
+  const tagsByGroup = new Map<string, TagSchema[]>();
   for (const tag of tags) {
-    if (!(tag.groupId in tagsWithGroup)) {
-      tagsWithGroup[tag.groupId] = [];
-    }
-
-    tagsWithGroup[tag.groupId].push(tag);
+    const group = tagsByGroup.get(tag.groupId);
+    if (group) group.push(tag);
+    else tagsByGroup.set(tag.groupId, [tag]);
   }
 
-  return tagsWithGroup;
-}
-
-export async function ContentPanel({ content }: { content: ContentSchema }) {
-  return <InternalContentPanel content={content} tagsWithGroup={getTagsWithGroup(content.id)} />;
+  return (
+    <article className="relative h-full rounded-sm border border-border-gray hover:shadow-md">
+      <Link href={`${contentsLink}/${content.id}`} className="block after:absolute after:inset-0 after:rounded-sm">
+        <div className="relative aspect-video bg-hover-gray">
+          {content.thumbnailId && (
+            <Image
+              src={getThumbnailUrl(content.thumbnailId)}
+              alt=""
+              unoptimized
+              fill
+              sizes="(max-width: 640px) 100vw, (max-width: 768px) 50vw, (max-width: 1024px) 33vw, 25vw"
+              className="object-cover"
+            />
+          )}
+        </div>
+        <div className="wrap-break-word px-2 py-1 font-bold text-black-primary">{content.title}</div>
+      </Link>
+      {tagsByGroup.size > 0 && (
+        <div className="flex flex-col gap-1 px-2 pb-2">
+          {Array.from(tagsByGroup, ([groupId, groupTags]) => (
+            <div className="flex flex-wrap gap-1" key={groupId}>
+              {groupTags.map((tag) => (
+                <Link
+                  key={tag.id}
+                  href={`${contentsLink}?${new URLSearchParams({ tags: tag.id })}`}
+                  className="relative z-10 rounded-md border border-border-gray px-1.5 py-0.5 text-sm shadow hover:bg-hover-gray"
+                >
+                  {tag.name}
+                </Link>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+    </article>
+  );
 }
