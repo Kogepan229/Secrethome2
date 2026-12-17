@@ -63,6 +63,8 @@ jobs:
 
       - name: Setup rust-toolchain
         uses: dtolnay/rust-toolchain@1.94.0
+        with:
+          components: rustfmt
 
       - name: Cache rust
         uses: Swatinem/rust-cache@v2
