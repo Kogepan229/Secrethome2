@@ -9,7 +9,7 @@ module.exports = (phase: string) => {
       agentUpgrade: "latest",
     },
     images: {
-      remotePatterns: [new URL("http://localhost:20080/**")],
+      remotePatterns: [new URL("http://localhost:20081/files/**")],
       dangerouslyAllowLocalIP: phase === PHASE_DEVELOPMENT_SERVER,
     },
     turbopack: {

@@ -13,10 +13,9 @@ LAN内のブラウザー
 Nginxコンテナ :80
   |-- /                 -> Next.jsコンテナ :3000 ---------+
   |-- /file-api/*       -> Rustコンテナ :20080 -----------+-> PostgreSQLコンテナ :5432
-  `-- /files/*          -> Rustコンテナ :20080 -----------+   メタデータ
-                              |
-                              `------------------------------> ./data/contents
-                                                                動画・画像ファイル
+  |                           |                               メタデータ
+  |                           `------------------------------> ./data/contents
+  `-- /files/*          -> Nginxが直接配信（読み取り専用） --> 動画・画像ファイル
 ```
 
 | パス | 役割 |
@@ -27,10 +26,10 @@ Nginxコンテナ :80
 | `backend/.sqlx/` | 本番Dockerビルドで使うSQLxのオフライン検証メタデータ |
 | `dockerfiles/main/` | Next.js本番イメージ |
 | `dockerfiles/backend/` | RustバックエンドとFFmpegを含む本番イメージ |
-| `dockerfiles/nginx/` | 同一オリジン化するリバースプロキシ |
+| `dockerfiles/nginx/` | 同一オリジン化するリバースプロキシと`/files/`の静的配信 |
 | `scripts/` | 1コマンドで本番更新するデプロイスクリプト |
 | `compose.yaml` | PostgreSQL、Next.js、Rust、Nginxの本番構成 |
-| `compose.dev.yaml` | 開発用PostgreSQLだけを起動する構成 |
+| `compose.dev.yaml` | 開発用PostgreSQLと`/files/`配信用Nginxを起動する構成 |
 
 メタデータは`./data/db`、実ファイルは`./data/contents`へ永続化されます。upload/updateとDB確定はRustがupload session単位で処理し、成功するまでcreateの`contents`作成やupdate対象の変更を行いません。変換中の一時ファイルはバックエンドコンテナ内の`/data/tmp`へ保存され、再起動時に未完了sessionを`interrupted`失敗へ変更して破棄します。
 
@@ -48,7 +47,7 @@ Nginxコンテナ :80
    pnpm install --frozen-lockfile
    ```
 
-3. PostgreSQLを起動します。
+3. PostgreSQLと`/files/`配信用のNginxを起動します。
 
    ```bash
    docker compose -f compose.dev.yaml up -d
@@ -75,6 +74,8 @@ Nginxコンテナ :80
    ```
 
 開発時は`NEXT_PUBLIC_FILE_API_URL=http://localhost:20080/file-api`を使用し、Rust側の`ALLOWED_ORIGIN=http://localhost:3000`だけをCORS許可します。本番はNginx配下の`/file-api`を使用する同一オリジン構成です。
+
+保存済みファイルは開発時も本番と同じ`dockerfiles/nginx/default.conf`で、`NEXT_PUBLIC_FILES_URL=http://localhost:20081/files`から配信します。`default.conf`を変更したら`docker compose -f compose.dev.yaml restart nginx`で反映します。
 
 ### DBスキーマを変更する
 
