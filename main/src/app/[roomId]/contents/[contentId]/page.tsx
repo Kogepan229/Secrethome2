@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import Linkify from "linkify-react";
 import Link from "next/link";
-import { BasicButton } from "@/components/BasicButton";
+import { buttonStyle } from "@/components/BasicButton";
 import { db } from "@/db/db";
 import { contentsTable } from "@/db/schema";
 import { getRoomType } from "@/features/room/common/utils/rooms";
@@ -26,9 +26,10 @@ export default async function ContentPage({ params }: PageProps<"/[roomId]/conte
   const isImageRoom = (await getRoomType(roomId)) === "image";
   const images = isImageRoom ? await getContentImages(contentId) : [];
   const video = isImageRoom ? null : await getVideoInfo(contentId);
+  const originalUrl = video ? getOriginalVideoUrl(video.storageKey) : undefined;
 
   return (
-    <div className="w-[90%] max-w-220 m-auto">
+    <div className="mx-auto mb-10 w-[90%] max-w-220">
       {isImageRoom && (
         <ul className="flex flex-col items-center gap-4">
           {images.map((image) => (
@@ -40,23 +41,24 @@ export default async function ContentPage({ params }: PageProps<"/[roomId]/conte
       )}
       {video && (
         <>
-          <VideoPlayer src={getVideoPlaybackUrl(video)} playbackMode={video.playbackMode} />
-          <a className="mt-1 inline-block text-cyan-700 underline" href={getOriginalVideoUrl(video.storageKey)} download={video.originalName}>
+          <VideoPlayer src={getVideoPlaybackUrl(video)} playbackMode={video.playbackMode} originalUrl={originalUrl} label={content.title} />
+          <a className="mt-1 inline-flex min-h-11 items-center text-cyan-700 underline" href={originalUrl} download={video.originalName}>
             元動画をダウンロード
           </a>
         </>
       )}
       {!isImageRoom && !video && <div>ビデオが存在しません</div>}
       <div>
-        <div className="flex mt-1">
-          <div className="grow">
-            <span className="text-black-primary text-2xl font-bold">{content.title}</span>
-          </div>
-          <Link href={`/${roomId}/manager/update/${contentId}`}>
-            <BasicButton className="min-w-15">更新</BasicButton>
+        <div className="mt-1 flex items-start justify-between gap-3">
+          <h1 className="min-w-0 wrap-break-word text-2xl font-bold text-black-primary">{content.title}</h1>
+          <Link
+            href={`/${roomId}/manager/update/${contentId}`}
+            className={buttonStyle({ class: "inline-flex h-11 min-w-15 shrink-0 items-center justify-center" })}
+          >
+            更新
           </Link>
         </div>
-        <div className="mt-2 p-2 rounded-md bg-gray-200/60 [&>a]:text-cyan-700">
+        <div className="mt-2 rounded-md bg-gray-200/60 p-2 wrap-break-word [&>a]:text-cyan-700">
           <Linkify options={{ nl2br: true, target: "_blank" }}>{content.description}</Linkify>
         </div>
       </div>

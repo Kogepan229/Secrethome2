@@ -15,7 +15,7 @@ import { FormTag } from "../../common/components/FormTag";
 import type { TagGroupSchema, TagSchema } from "../../common/schema";
 import { describeFile, describeVideoFile, getVideoPartSources } from "../../common/utils/uploadSession";
 import { type UpdateVideoContentSchema, updateVideoContentInfoSchema, updateVideoContentSchema } from "../schema";
-import { getVideoPlaybackUrl } from "../utils/videoUrl";
+import { getOriginalVideoUrl, getVideoPlaybackUrl } from "../utils/videoUrl";
 import { FormInputVideo } from "./FormInputVideo";
 
 type inititlValue = Omit<UpdateVideoContentSchema, "video" | "thumbnail"> & {
@@ -97,6 +97,7 @@ export function VideoUpdateForm(props: VideoUpdateFormProps) {
               : undefined
           }
           initialVideoMode={videoPlaybackMode ?? undefined}
+          initialOriginalVideoUrl={videoStorageKey ? getOriginalVideoUrl(videoStorageKey) : undefined}
           initialThumbnailUrl={initialThumbnailId ? getThumbnailUrl(initialThumbnailId) : undefined}
         />
         <FormHidden field={fields.id} />

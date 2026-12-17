@@ -1,389 +1,394 @@
 "use client";
-import Hls from "hls.js";
-import {
-  type ChangeEvent,
-  type MouseEventHandler,
-  memo,
-  type ReactNode,
-  type RefObject,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
-import { useCombinedRefs } from "@/hooks/useCombinedRefs";
 
-const SEEKBAR_RATIO = 10;
+import Hls from "hls.js";
+import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+
+type Props = {
+  src?: string;
+  playbackMode?: "hls" | "direct";
+  originalUrl?: string;
+  label: string;
+  videoRef?: RefObject<HTMLVideoElement | null>;
+};
 
 function ControlButton({
-  children,
+  label,
   onClick,
-  small,
   disabled,
+  small,
+  children,
 }: {
-  children: ReactNode;
-  onClick: MouseEventHandler<HTMLButtonElement>;
-  small?: boolean;
+  label: string;
+  onClick: () => void;
   disabled?: boolean;
+  small?: boolean;
+  children: ReactNode;
 }) {
   return (
-    <button type="button" onClick={onClick} className={`${small ? "p-2.5" : "p-1.5"} w-12 h-12 cursor-pointer`} disabled={disabled}>
-      <svg
-        role="graphics-symbol"
-        width="24"
-        height="24"
-        viewBox="0 0 24 24"
-        fill={disabled ? "gray" : "white"}
-        className={`${small ? "w-7 h-7" : "w-9 h-9"}`}
-      >
-        <title>動画操作</title>
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      disabled={disabled}
+      className="grid size-11 shrink-0 cursor-pointer place-items-center text-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white disabled:cursor-default disabled:text-gray-500 md:size-12"
+    >
+      <svg aria-hidden="true" className={small ? "size-7" : "size-9"} viewBox="0 0 24 24" fill="currentColor">
         {children}
       </svg>
     </button>
   );
 }
 
-const TimeDisplay = memo(function TimeDisplay({ currentTime, maxTime }: { currentTime: number; maxTime: number }) {
-  let diaplayTime = "";
-  if (Number.isNaN(currentTime) || Number.isNaN(maxTime)) {
-    diaplayTime = "00:00 / 00:00";
-  } else {
-    let nowS = Math.round(currentTime);
-    let nowM = Math.floor(nowS / 60);
-    nowS %= 60;
-    const nowH = Math.floor(nowM / 60);
-    nowM %= 60;
+function formatTime(time: number) {
+  const seconds = Math.round(time);
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const parts = [minutes, seconds % 60].map((part) => String(part).padStart(2, "0"));
+  if (hours) parts.unshift(String(hours));
+  return parts.join(":");
+}
 
-    let maxS = Math.round(maxTime);
-    let maxM = Math.floor(maxS / 60);
-    maxS %= 60;
-    const maxH = Math.floor(maxM / 60);
-    maxM %= 60;
-
-    diaplayTime += nowH ? `${nowH}:` : "";
-    diaplayTime += `${(`00${nowM}`).slice(-2)}:`;
-    diaplayTime += `00${nowS}`.slice(-2);
-    diaplayTime += " / ";
-    diaplayTime += maxH ? `${maxH}:` : "";
-    diaplayTime += `${(`00${maxM}`).slice(-2)}:`;
-    diaplayTime += `00${maxS}`.slice(-2);
-  }
-
-  return (
-    <div className="h-12 leading-12 px-[5px] text-sm text-white">
-      <span>{diaplayTime}</span>
-    </div>
-  );
-});
-
-type Props = {
-  src?: string;
-  playbackMode?: "hls" | "direct";
-  videoRef?: RefObject<HTMLVideoElement | null>;
-};
-
-export function VideoPlayer(props: Props) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const combinedVideoRef = useCombinedRefs(videoRef, props.videoRef);
-  const [directPlaybackFailed, setDirectPlaybackFailed] = useState(false);
+export function VideoPlayer({ src, playbackMode = "direct", originalUrl, label, videoRef }: Props) {
+  const container = useRef<HTMLFieldSetElement>(null);
+  const internalRef = useRef<HTMLVideoElement>(null);
+  const ref = videoRef ?? internalRef;
+  const hideTimer = useRef<number | undefined>(undefined);
+  const [failed, setFailed] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [volume, setVolume] = useState(1);
+  const [muted, setMuted] = useState(false);
+  const [touchVolumeOpen, setTouchVolumeOpen] = useState(false);
+  const [mouseActive, setMouseActive] = useState(true);
+  const [browserFullscreen, setBrowserFullscreen] = useState(false);
+  const [viewportFullscreen, setViewportFullscreen] = useState(false);
+  const fullscreen = browserFullscreen || viewportFullscreen;
 
   useEffect(() => {
-    if (!props.src || !videoRef.current) return;
-    setDirectPlaybackFailed(false);
-    if (props.playbackMode === "direct") {
-      videoRef.current.setAttribute("src", props.src);
-      videoRef.current.load();
-      return;
+    const video = ref.current;
+    if (!video) return;
+    const saved = localStorage.getItem("volume");
+    const volume = saved === null ? 100 : Number(saved);
+    if (Number.isFinite(volume) && volume >= 0 && volume <= 100) video.volume = volume / 100;
+    video.muted = localStorage.getItem("mute") === "true";
+    setVolume(video.volume);
+    setMuted(video.muted);
+  }, [ref]);
+
+  useEffect(() => {
+    const video = ref.current;
+    setFailed(false);
+    setReady(false);
+    setPlaying(false);
+    setCurrentTime(0);
+    setDuration(0);
+    if (!video || !src) return;
+
+    let hls: Hls | undefined;
+    let usingOriginal = playbackMode === "direct";
+    let resumeFrom: { time: number; playing: boolean } | undefined;
+
+    function restorePosition() {
+      if (!resumeFrom || !video) return;
+      const { time, playing } = resumeFrom;
+      resumeFrom = undefined;
+      if (time > 0 && Number.isFinite(video.duration)) video.currentTime = Math.min(time, video.duration);
+      if (playing) void video.play().catch(() => undefined);
     }
-    if (Hls.isSupported()) {
-      const hls = new Hls();
-      hls.loadSource(props.src);
-      hls.attachMedia(videoRef.current);
-      return () => hls.destroy();
-    } else {
-      videoRef.current.setAttribute("src", props.src);
-      videoRef.current.load();
+
+    function handlePlaybackError() {
+      if (video && !usingOriginal && originalUrl && originalUrl !== src) {
+        usingOriginal = true;
+        resumeFrom = { time: video.currentTime, playing: !video.paused && !video.ended };
+        hls?.destroy();
+        hls = undefined;
+        video.src = originalUrl;
+        video.load();
+        return;
+      }
+      setReady(false);
+      setPlaying(false);
+      setFailed(true);
     }
-  }, [props.playbackMode, props.src]);
 
-  const [canPlay, setCanPlay] = useState(false);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [videoCurrentTime, setVideoCurrentTime] = useState(0);
-  const [videoMaxTime, setVideoMaxTime] = useState(0);
-  const [volume, setVolume] = useState(100);
-  const [isMute, setIsMute] = useState(false);
-  const [isFullScreen, setIsFullScreen] = useState(false);
-  const [isCursorOnVideo, setIsCursorOnVideo] = useState(false);
-  const [isCursorOnController, setIsCursorOnController] = useState(false);
-
-  const moveTimer = useRef<number>(null);
-
-  function onLoadedMetadata() {
-    if (!Number.isNaN(videoRef.current?.duration) && videoRef.current?.duration !== undefined) {
-      setVideoMaxTime(videoRef.current?.duration);
-    }
-    onTimeUpdate();
-  }
-
-  const onTimeUpdate = useCallback(() => {
-    if (videoRef.current?.currentTime !== undefined) {
-      setVideoCurrentTime(videoRef.current?.currentTime);
-    }
-  }, []);
-
-  function onEmptied() {
-    setIsPlaying(false);
-    setCanPlay(false);
-    setVideoMaxTime(0);
-    setVideoCurrentTime(0);
-  }
-
-  function onChangeSeekbar(e: ChangeEvent<HTMLInputElement>) {
-    const time = Number(e.target.value) / SEEKBAR_RATIO;
-    videoRef.current!.currentTime = time;
-    setVideoCurrentTime(time);
-  }
-
-  function onChangeVolume(e: ChangeEvent<HTMLInputElement>) {
-    const volume = Number(e.target.value);
-    if (volume !== 0 && isMute) {
-      setIsMute((mute) => {
-        localStorage.setItem("mute", String(!mute));
-        return !mute;
-      });
-    }
-    setVolume(volume);
-    localStorage.setItem("volume", e.target.value);
-  }
-
-  function onMouseDownSeekbar() {
-    videoRef.current?.pause();
-  }
-
-  function onMouseUpSeekbar() {
-    if (isPlaying) {
-      videoRef.current?.play();
-    }
-  }
-
-  const onClickPlayStop = useCallback(() => {
-    setIsPlaying((playing) => {
-      if (playing) {
-        videoRef.current?.pause();
+    video.addEventListener("error", handlePlaybackError);
+    video.addEventListener("loadedmetadata", restorePosition);
+    if (playbackMode === "hls" && !video.canPlayType("application/vnd.apple.mpegurl")) {
+      if (Hls.isSupported()) {
+        hls = new Hls();
+        hls.on(Hls.Events.ERROR, (_event, error) => {
+          if (error.fatal) handlePlaybackError();
+        });
+        hls.attachMedia(video);
+        hls.loadSource(src);
       } else {
-        videoRef.current?.play();
+        handlePlaybackError();
       }
-      return !playing;
-    });
+    } else {
+      video.src = src;
+      video.load();
+    }
+
+    return () => {
+      video.removeEventListener("error", handlePlaybackError);
+      video.removeEventListener("loadedmetadata", restorePosition);
+      hls?.destroy();
+      video.removeAttribute("src");
+      video.load();
+    };
+  }, [originalUrl, playbackMode, ref, src]);
+
+  useEffect(() => {
+    function onFullscreenChange() {
+      setBrowserFullscreen(document.fullscreenElement === container.current);
+    }
+    document.addEventListener("fullscreenchange", onFullscreenChange);
+    return () => document.removeEventListener("fullscreenchange", onFullscreenChange);
   }, []);
 
-  const onClickBack = useCallback(() => {
-    if (videoRef.current!.currentTime - 5 < 0) {
-      videoRef.current!.currentTime = 0;
-    } else {
-      videoRef.current!.currentTime -= 5;
-    }
-    onTimeUpdate();
-  }, [onTimeUpdate]);
-
-  const onClickForward = useCallback(() => {
-    if (!videoRef.current?.duration) return;
-
-    if (videoRef.current.currentTime + 5 > videoRef.current.duration) {
-      videoRef.current.currentTime = videoRef.current.duration;
-    } else {
-      videoRef.current.currentTime += 5;
-    }
-    onTimeUpdate();
-  }, [onTimeUpdate]);
-
-  const onClickMute = useCallback(() => {
-    if (volume === 0) return;
-    setIsMute((mute) => {
-      localStorage.setItem("mute", String(!mute));
-      return !mute;
-    });
-  }, [volume]);
-
-  function onClickFullScreen() {
-    if (isFullScreen) {
-      document.exitFullscreen().then(() => {
-        setIsFullScreen(false);
-      });
-    } else {
-      containerRef.current?.requestFullscreen().then(() => {
-        setIsFullScreen(true);
-      });
-    }
-  }
-
-  function onVideoMouseMove() {
-    if (moveTimer.current !== null) {
-      window.clearTimeout(moveTimer.current);
-    }
-    setIsCursorOnVideo(true);
-
-    moveTimer.current = window.setTimeout(() => {
-      setIsCursorOnVideo(false);
-    }, 2000);
-  }
-
-  function onVideoMouseLeave() {
-    if (moveTimer.current !== null) {
-      window.clearTimeout(moveTimer.current);
-    }
-    setIsCursorOnVideo(false);
-  }
-
-  function onControlMouseMove() {
-    setIsCursorOnController(true);
-  }
-
-  function onControlMouseLeave() {
-    setIsCursorOnController(false);
-  }
-
-  const onKeyDown = useCallback(
-    () => (e: KeyboardEvent) => {
-      if (e.key === " ") {
-        onClickPlayStop();
-      } else if (e.key === "ArrowRight" || e.key === "l") {
-        onClickForward();
-      } else if (e.key === "ArrowLeft" || e.key === "j") {
-        onClickBack();
-      }
-    },
-    [onClickBack, onClickForward, onClickPlayStop],
-  );
-
   useEffect(() => {
-    const volume = Number(localStorage.getItem("volume"));
-    setVolume(Number.isNaN(volume) ? 0 : volume);
-    setIsMute(localStorage.getItem("mute") === "true");
+    if (!viewportFullscreen) return;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
 
-    window.addEventListener("keydown", onKeyDown);
+    function exitOnEscape(event: globalThis.KeyboardEvent) {
+      if (event.key === "Escape") setViewportFullscreen(false);
+    }
+    document.addEventListener("keydown", exitOnEscape);
     return () => {
-      window.removeEventListener("keydown", onKeyDown);
+      document.body.style.overflow = overflow;
+      document.removeEventListener("keydown", exitOnEscape);
     };
-  }, [onKeyDown]);
+  }, [viewportFullscreen]);
 
-  useEffect(() => {
-    if (isMute) {
-      videoRef.current!.volume = 0;
+  useEffect(() => () => window.clearTimeout(hideTimer.current), []);
+
+  function showMouseControls() {
+    setMouseActive(true);
+    window.clearTimeout(hideTimer.current);
+    hideTimer.current = window.setTimeout(() => setMouseActive(false), 2000);
+  }
+
+  function togglePlayback() {
+    const video = ref.current;
+    if (!video || !ready) return;
+    if (video.paused) {
+      showMouseControls();
+      void video.play().catch(() => undefined);
     } else {
-      videoRef.current!.volume = volume / 100;
+      video.pause();
     }
-  }, [volume, isMute]);
+  }
 
-  const showController = !isPlaying || isCursorOnVideo || isCursorOnController;
+  function seek(time: number) {
+    const video = ref.current;
+    if (!video || !Number.isFinite(video.duration)) return;
+    video.currentTime = Math.max(0, Math.min(video.duration, time));
+    setCurrentTime(video.currentTime);
+  }
+
+  function skip(offset: number) {
+    const video = ref.current;
+    if (video) seek(video.currentTime + offset);
+  }
+
+  function onShortcut(event: KeyboardEvent) {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.target instanceof HTMLInputElement) return;
+    if (event.key === "ArrowLeft" || event.key === "j") {
+      event.preventDefault();
+      skip(-5);
+    } else if (event.key === "ArrowRight" || event.key === "l") {
+      event.preventDefault();
+      skip(5);
+    }
+  }
+
+  function toggleMute() {
+    const video = ref.current;
+    if (video) video.muted = !video.muted;
+  }
+
+  function changeVolume(volume: number) {
+    const video = ref.current;
+    if (!video) return;
+    video.volume = volume;
+    if (volume > 0) video.muted = false;
+  }
+
+  function toggleFullscreen() {
+    if (viewportFullscreen) {
+      setViewportFullscreen(false);
+    } else if (browserFullscreen) {
+      void document.exitFullscreen().catch(() => undefined);
+    } else if (document.fullscreenEnabled && container.current?.requestFullscreen) {
+      void container.current.requestFullscreen().catch(() => setViewportFullscreen(true));
+    } else {
+      setViewportFullscreen(true);
+    }
+  }
+
+  const playLabel = playing ? "一時停止" : "再生";
+  const progress = duration > 0 ? (Math.min(currentTime, duration) / duration) * 100 : 0;
+  const volumePercent = muted ? 0 : Math.round(volume * 100);
+  const controlsClass =
+    playing && !mouseActive
+      ? "md:pointer-fine:opacity-0 md:pointer-fine:hover:opacity-100 md:pointer-fine:has-[:focus-visible]:opacity-100"
+      : "";
 
   return (
-    <div ref={containerRef} className="w-full relative z-10">
-      <video
-        ref={combinedVideoRef}
-        playsInline
-        preload="auto"
-        className="w-full h-full bg-zinc-900 aspect-video"
-        onLoadedMetadata={onLoadedMetadata}
-        onTimeUpdate={onTimeUpdate}
-        onEnded={() => setIsPlaying(false)}
-        onCanPlay={() => {
-          setCanPlay(true);
-          setDirectPlaybackFailed(false);
-        }}
-        onError={() => {
-          setCanPlay(false);
-          if (props.playbackMode === "direct") setDirectPlaybackFailed(true);
-        }}
-        onEmptied={onEmptied}
-        onPlaying={() => setCanPlay(true)}
-      />
-      {directPlaybackFailed ? (
-        <p className="pointer-events-none absolute inset-x-4 top-1/2 z-20 -translate-y-1/2 rounded bg-black/80 p-3 text-center text-sm text-white">
-          このブラウザーでは元動画を直接再生できません。下のリンクから元動画をダウンロードしてください。
-        </p>
-      ) : null}
+    <fieldset
+      ref={container}
+      aria-label={label}
+      onKeyDown={onShortcut}
+      onPointerMove={(event) => {
+        if (event.pointerType === "mouse") showMouseControls();
+      }}
+      onPointerDown={(event) => {
+        if (event.pointerType !== "mouse") setTouchVolumeOpen(false);
+      }}
+      onPointerLeave={() => setMouseActive(false)}
+      className={
+        viewportFullscreen ? "fixed inset-0 z-50 flex flex-col bg-black" : "relative flex min-w-0 flex-col bg-black fullscreen:size-full"
+      }
+    >
+      <div className={fullscreen ? "relative min-h-0 flex-1" : "relative aspect-video"}>
+        <video
+          ref={ref}
+          playsInline
+          preload="metadata"
+          className="block size-full bg-zinc-900 object-contain"
+          onLoadedMetadata={({ currentTarget }) => {
+            setDuration(Number.isFinite(currentTarget.duration) ? currentTarget.duration : 0);
+            setReady(true);
+            setFailed(false);
+          }}
+          onDurationChange={({ currentTarget }) => setDuration(Number.isFinite(currentTarget.duration) ? currentTarget.duration : 0)}
+          onTimeUpdate={({ currentTarget }) => setCurrentTime(currentTarget.currentTime)}
+          onPlay={() => setPlaying(true)}
+          onPause={() => setPlaying(false)}
+          onEnded={() => setPlaying(false)}
+          onEmptied={() => {
+            setReady(false);
+            setPlaying(false);
+            setCurrentTime(0);
+            setDuration(0);
+          }}
+          onVolumeChange={({ currentTarget }) => {
+            setVolume(currentTarget.volume);
+            setMuted(currentTarget.muted);
+            localStorage.setItem("volume", String(currentTarget.volume * 100));
+            localStorage.setItem("mute", String(currentTarget.muted));
+          }}
+        />
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-hidden="true"
+          disabled={!ready}
+          className="absolute inset-0 cursor-pointer disabled:cursor-default"
+          onClick={togglePlayback}
+        />
+        {failed && (
+          <p
+            role="status"
+            className="pointer-events-none absolute inset-x-3 top-1/2 -translate-y-1/2 rounded bg-black/80 p-3 text-center text-sm text-white"
+          >
+            動画を再生できません。
+          </p>
+        )}
+      </div>
       <div
-        onMouseMove={onVideoMouseMove}
-        onMouseLeave={onVideoMouseLeave}
-        className={`flex flex-col absolute w-full h-full top-0 left-0 ${showController ? "" : "cursor-none"}`}
+        className={`absolute inset-x-0 bottom-0 z-10 bg-linear-to-b from-transparent via-black/20 to-black/50 text-white ${controlsClass}`}
       >
-        <div className="grow" onClick={onClickPlayStop} />
-        <div
-          onMouseMove={onControlMouseMove}
-          onMouseLeave={onControlMouseLeave}
-          className={`${showController ? "" : "hidden"} h-16 bg-gradient-to-b from-transparent via-black/20 to-black/50 `}
-        >
-          <div className="w-[calc(100%-24px)] h-4 mx-3 absolute bottom-12 hover:[&>div]:block hover:[&>div]:h-[5px] hover:[&>div]:bottom-[-1px] hover:cursor-pointer">
-            <input
-              type="range"
-              max={Math.round(videoMaxTime * SEEKBAR_RATIO)}
-              onChange={onChangeSeekbar}
-              onMouseDown={onMouseDownSeekbar}
-              onMouseUp={onMouseUpSeekbar}
-              className="w-full h-full appearance-none cursor-pointer [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:bg-transparent"
-            />
-            <div className="w-full h-[3px] absolute bottom-0 bg-white/20 pointer-events-none select-none" />
-            <div
-              style={{ width: `${(videoCurrentTime / videoMaxTime) * 100}%` }}
-              className="h-[3px] absolute bottom-0 bg-red-500 pointer-events-none select-none"
-            />
-            <div
-              style={{ width: `${(videoCurrentTime / videoMaxTime) * 100}%` }}
-              className="hidden h-[3px] absolute !bottom-0 pointer-events-none select-none"
-            >
-              <div className="w-[13px] h-[13px] absolute -right-1.5 -bottom-[5px] rounded-full bg-red-500 pointer-events-none select-none" />
-            </div>
-          </div>
-          <div className="w-full h-12 absolute bottom-0">
-            <div className="flex flex-1 float-left">
-              <ControlButton onClick={onClickPlayStop} disabled={!canPlay}>
-                {isPlaying ? <path d="M14,19H18V5H14M6,19H10V5H6V19Z" /> : <path d="M8 5v14l11-7z" />}
-              </ControlButton>
-              <ControlButton onClick={onClickBack} small>
-                <path d="M12.5 3C17.15 3 21.08 6.03 22.47 10.22L20.1 11C19.05 7.81 16.04 5.5 12.5 5.5C10.54 5.5 8.77 6.22 7.38 7.38L10 10H3V3L5.6 5.6C7.45 4 9.85 3 12.5 3M9 12H15V14H11V16H13C14.11 16 15 16.9 15 18V20C15 21.11 14.11 22 13 22H9V20H13V18H9V12Z" />
-              </ControlButton>
-              <ControlButton onClick={onClickForward} small>
-                <path d="M11.5 3C14.15 3 16.55 4 18.4 5.6L21 3V10H14L16.62 7.38C15.23 6.22 13.46 5.5 11.5 5.5C7.96 5.5 4.95 7.81 3.9 11L1.53 10.22C2.92 6.03 6.85 3 11.5 3M9 12H15V14H11V16H13C14.11 16 15 16.9 15 18V20C15 21.11 14.11 22 13 22H9V20H13V18H9V12Z" />
-              </ControlButton>
-              <div className="flex hover:[&>div]:block">
-                <ControlButton onClick={onClickMute} small>
-                  {volume !== 0 && !isMute ? (
-                    <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z" />
-                  ) : (
-                    <path d="M3,9H7L12,4V20L7,15H3V9M16.59,12L14,9.41L15.41,8L18,10.59L20.59,8L22,9.41L19.41,12L22,14.59L20.59,16L18,13.41L15.41,16L14,14.59L16.59,12Z" />
-                  )}
-                </ControlButton>
-                <div className="hidden relative">
-                  <input
-                    type="range"
-                    max={100}
-                    value={isMute ? 0 : volume}
-                    onChange={onChangeVolume}
-                    className="w-12 h-full appearance-none cursor-pointer [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white"
-                  />
-                  <div className="absolute w-full h-[3px] top-[22px] bg-white/20 pointer-events-none select-none" />
-                  <div
-                    className="absolute h-[3px] top-[22px] bg-white pointer-events-none select-none"
-                    style={{ width: `${isMute ? 0 : volume}%` }}
-                  />
-                </div>
-              </div>
-              <TimeDisplay currentTime={videoCurrentTime} maxTime={videoMaxTime} />
-            </div>
-            <div className="flex float-right">
-              <ControlButton onClick={onClickFullScreen}>
-                {isFullScreen ? (
-                  <path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z" />
-                ) : (
-                  <path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z" />
-                )}
-              </ControlButton>
-            </div>
+        <div className="group/seek relative mx-3 h-7 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-white md:h-4">
+          <input
+            type="range"
+            aria-label="再生位置"
+            aria-valuetext={formatTime(currentTime)}
+            min={0}
+            max={duration || 1}
+            step={0.1}
+            value={Math.min(currentTime, duration)}
+            disabled={!ready || duration === 0}
+            onChange={(event) => seek(event.currentTarget.valueAsNumber)}
+            className="absolute inset-0 z-10 m-0 size-full cursor-pointer opacity-0 disabled:cursor-default"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-[3px] bg-white/20 group-hover/seek:h-[5px]"
+          />
+          <div
+            aria-hidden="true"
+            style={{ width: `${progress}%` }}
+            className="pointer-events-none absolute bottom-0 left-0 h-[3px] bg-red-500 group-hover/seek:h-[5px]"
+          >
+            <span className="absolute top-1/2 right-0 hidden size-[13px] translate-x-1/2 -translate-y-1/2 rounded-full bg-red-500 group-hover/seek:block group-has-[:focus-visible]/seek:block pointer-coarse:block" />
           </div>
         </div>
+        <div className="flex h-11 items-center md:h-12">
+          <ControlButton label={playLabel} onClick={togglePlayback} disabled={!ready}>
+            {playing ? <path d="M14,19H18V5H14M6,19H10V5H6V19Z" /> : <path d="M8 5v14l11-7z" />}
+          </ControlButton>
+          <ControlButton label="5秒戻る" onClick={() => skip(-5)} disabled={!ready || duration === 0} small>
+            <path d="M12.5 3C17.15 3 21.08 6.03 22.47 10.22L20.1 11C19.05 7.81 16.04 5.5 12.5 5.5C10.54 5.5 8.77 6.22 7.38 7.38L10 10H3V3L5.6 5.6C7.45 4 9.85 3 12.5 3M9 12H15V14H11V16H13C14.11 16 15 16.9 15 18V20C15 21.11 14.11 22 13 22H9V20H13V18H9V12Z" />
+          </ControlButton>
+          <ControlButton label="5秒進む" onClick={() => skip(5)} disabled={!ready || duration === 0} small>
+            <path d="M11.5 3C14.15 3 16.55 4 18.4 5.6L21 3V10H14L16.62 7.38C15.23 6.22 13.46 5.5 11.5 5.5C7.96 5.5 4.95 7.81 3.9 11L1.53 10.22C2.92 6.03 6.85 3 11.5 3M9 12H15V14H11V16H13C14.11 16 15 16.9 15 18V20C15 21.11 14.11 22 13 22H9V20H13V18H9V12Z" />
+          </ControlButton>
+          <div
+            className="group/volume relative flex shrink-0"
+            onPointerDown={(event) => {
+              if (event.pointerType === "mouse") return;
+              event.stopPropagation();
+              if (event.target instanceof Element && event.target.closest("button")) setTouchVolumeOpen((open) => !open);
+            }}
+          >
+            <ControlButton label={muted ? "ミュート解除" : "ミュート"} onClick={toggleMute} small>
+              {muted || volume === 0 ? (
+                <path d="M3,9H7L12,4V20L7,15H3V9M16.59,12L14,9.41L15.41,8L18,10.59L20.59,8L22,9.41L19.41,12L22,14.59L20.59,16L18,13.41L15.41,16L14,14.59L16.59,12Z" />
+              ) : (
+                <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z" />
+              )}
+            </ControlButton>
+            <div
+              className={`absolute bottom-full left-0 h-11 w-14 rounded bg-black/75 md:pointer-fine:static md:pointer-fine:h-12 md:pointer-fine:w-12 md:pointer-fine:bg-transparent ${touchVolumeOpen ? "block" : "hidden group-has-[:focus-visible]/volume:block pointer-fine:group-hover/volume:block"}`}
+            >
+              <div className="relative mx-2 h-full md:pointer-fine:mx-0">
+                <input
+                  type="range"
+                  aria-label="音量"
+                  min={0}
+                  max={100}
+                  value={volumePercent}
+                  onChange={(event) => changeVolume(event.currentTarget.valueAsNumber / 100)}
+                  className="absolute inset-0 z-10 m-0 size-full cursor-pointer opacity-0"
+                />
+                <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 bg-white/20" />
+                <div
+                  aria-hidden="true"
+                  style={{ width: `${volumePercent}%` }}
+                  className="pointer-events-none absolute top-1/2 left-0 h-[3px] -translate-y-1/2 bg-white"
+                >
+                  <span className="absolute top-1/2 right-0 size-3 translate-x-1/2 -translate-y-1/2 rounded-full bg-white" />
+                </div>
+              </div>
+            </div>
+          </div>
+          <span className="min-w-0 flex-1 truncate whitespace-nowrap text-xs md:px-[5px] md:text-sm">
+            {formatTime(currentTime)} / {formatTime(duration)}
+          </span>
+          <ControlButton label={fullscreen ? "全画面を終了" : "全画面"} onClick={toggleFullscreen} disabled={!src}>
+            {fullscreen ? (
+              <path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z" />
+            ) : (
+              <path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z" />
+            )}
+          </ControlButton>
+        </div>
       </div>
-    </div>
+    </fieldset>
   );
 }

@@ -1,7 +1,6 @@
 "use client";
 import { type FieldMetadata, getInputProps } from "@conform-to/react";
-import Hls from "hls.js";
-import { type ChangeEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type ChangeEvent, useEffect, useRef, useState } from "react";
 import { BasicButton } from "@/components/BasicButton";
 import { ErrorMessage } from "@/components/form/FormErrorMessage";
 import { formStyles } from "@/components/form/formStyles";
@@ -12,66 +11,49 @@ type FormInputVideoProps = {
   thumbnailField: FieldMetadata;
   initialVideoUrl?: string;
   initialVideoMode?: "hls" | "direct";
+  initialOriginalVideoUrl?: string;
   initialThumbnailUrl?: string;
 };
 
-export function FormInputVideo({ videoField, thumbnailField, initialVideoUrl, initialVideoMode, initialThumbnailUrl }: FormInputVideoProps) {
-  const [thumbnailSrc, setThumbnailSrc] = useState<string | undefined>(undefined);
+export function FormInputVideo({
+  videoField,
+  thumbnailField,
+  initialVideoUrl,
+  initialVideoMode,
+  initialOriginalVideoUrl,
+  initialThumbnailUrl,
+}: FormInputVideoProps) {
+  const [selectedVideoUrl, setSelectedVideoUrl] = useState<string>();
+  const [selectedThumbnailUrl, setSelectedThumbnailUrl] = useState<string>();
   const videoRef = useRef<HTMLVideoElement>(null);
   const inputThumbnailRef = useRef<HTMLInputElement>(null);
-
-  const loadInitialVideo = useCallback(() => {
-    if (!videoRef.current || !initialVideoUrl) return;
-
-    if (initialVideoMode !== "direct" && Hls.isSupported()) {
-      videoRef.current.removeAttribute("src");
-      const hls = new Hls();
-      hls.loadSource(initialVideoUrl);
-      hls.attachMedia(videoRef.current);
-    } else {
-      videoRef.current.setAttribute("src", initialVideoUrl);
-    }
-    videoRef.current.load();
-  }, [initialVideoMode, initialVideoUrl]);
+  const thumbnailSrc = selectedThumbnailUrl ?? initialThumbnailUrl;
 
   function handleOnChangeVideo(e: ChangeEvent<HTMLInputElement>) {
-    if (!videoRef.current) return;
-
-    if (e.target.files !== undefined && e.target.files?.length === 1) {
-      videoRef.current.setAttribute("src", URL.createObjectURL(e.target.files[0]));
-    } else if (initialVideoUrl) {
-      loadInitialVideo();
-      return;
-    } else {
-      videoRef.current.removeAttribute("src");
-    }
-    videoRef.current.load();
+    const file = e.target.files?.[0];
+    setSelectedVideoUrl(file ? URL.createObjectURL(file) : undefined);
   }
 
   function handleOnChangeThumbnail(e: ChangeEvent<HTMLInputElement>) {
-    if (e.target.files && e.target.files.length !== 0) {
-      setThumbnailSrc(URL.createObjectURL(e.target.files[0]));
-    } else if (initialThumbnailUrl) {
-      setThumbnailSrc(initialThumbnailUrl);
-    } else {
-      setThumbnailSrc(undefined);
-    }
+    const file = e.target.files?.[0];
+    setSelectedThumbnailUrl(file ? URL.createObjectURL(file) : undefined);
   }
 
-  function loadThumbnailFromVideo(_e: React.MouseEvent<HTMLButtonElement, MouseEvent>) {
-    if (!videoRef.current) return;
+  function loadThumbnailFromVideo() {
+    const video = videoRef.current;
+    if (!video?.videoWidth || !video.videoHeight) return;
 
     const canvas = document.createElement("canvas");
-    canvas.width = videoRef.current.videoWidth;
-    canvas.height = videoRef.current.videoHeight;
-    canvas.getContext("2d")!.drawImage(videoRef.current, 0, 0, videoRef.current.videoWidth, videoRef.current.videoHeight);
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext("2d")?.drawImage(video, 0, 0);
     canvas.toBlob(
       (blob) => {
         if (!inputThumbnailRef.current || !blob) return;
 
         const dt = new DataTransfer();
         const file = new File([blob], "image.webp", { type: blob.type });
-        setThumbnailSrc(URL.createObjectURL(file));
+        setSelectedThumbnailUrl(URL.createObjectURL(file));
 
         dt.items.add(file);
         inputThumbnailRef.current.files = dt.files;
@@ -82,16 +64,12 @@ export function FormInputVideo({ videoField, thumbnailField, initialVideoUrl, in
   }
 
   useEffect(() => {
-    if (initialVideoUrl) {
-      loadInitialVideo();
-    }
-  }, [initialVideoUrl, loadInitialVideo]);
+    if (selectedVideoUrl) return () => URL.revokeObjectURL(selectedVideoUrl);
+  }, [selectedVideoUrl]);
 
   useEffect(() => {
-    if (initialThumbnailUrl) {
-      setThumbnailSrc(initialThumbnailUrl);
-    }
-  }, [initialThumbnailUrl]);
+    if (selectedThumbnailUrl) return () => URL.revokeObjectURL(selectedThumbnailUrl);
+  }, [selectedThumbnailUrl]);
 
   return (
     <>
@@ -105,7 +83,13 @@ export function FormInputVideo({ videoField, thumbnailField, initialVideoUrl, in
         />
         <ErrorMessage message={videoField.errors} />
         <div className="mt-1">
-          <VideoPlayer videoRef={videoRef} />
+          <VideoPlayer
+            src={selectedVideoUrl ?? initialVideoUrl}
+            playbackMode={selectedVideoUrl ? "direct" : initialVideoMode}
+            originalUrl={selectedVideoUrl ? undefined : initialOriginalVideoUrl}
+            label="動画プレビュー"
+            videoRef={videoRef}
+          />
         </div>
       </div>
       <div className={formStyles.wrapper()}>
