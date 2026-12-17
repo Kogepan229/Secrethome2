@@ -1,32 +1,47 @@
-import { desc, eq, getTableColumns, inArray } from "drizzle-orm";
+import { and, count, desc, eq } from "drizzle-orm";
 import { db } from "@/db/db";
-import { contentTagsTable, tagGroupsTable, tagsTable } from "@/db/schema";
-import { SideBarTagList } from "./SideBarTagList";
+import { contentsTable, contentTagsTable, tagGroupsTable, tagsTable } from "@/db/schema";
+import { SideBarPanel } from "./SideBarPanel";
+import { type SideBarTag, SideBarTagList } from "./SideBarTagList";
 
 export async function SideBar({ roomId }: { roomId: string }) {
-  const tagGroups = await db.select().from(tagGroupsTable).where(eq(tagGroupsTable.roomId, roomId));
-
-  const countQuery = db.$count(contentTagsTable, eq(contentTagsTable.tagId, tagsTable.id));
-  const tags = await db
+  const tagCount = count(contentsTable.id);
+  const rows = await db
     .select({
-      ...getTableColumns(tagsTable),
-      count: countQuery,
+      groupId: tagGroupsTable.id,
+      groupName: tagGroupsTable.name,
+      id: tagsTable.id,
+      name: tagsTable.name,
+      count: tagCount,
     })
-    .from(tagsTable)
-    .where(
-      inArray(
-        tagsTable.groupId,
-        tagGroups.map((group) => group.id),
-      ),
+    .from(tagGroupsTable)
+    .innerJoin(tagsTable, eq(tagsTable.groupId, tagGroupsTable.id))
+    .leftJoin(contentTagsTable, eq(contentTagsTable.tagId, tagsTable.id))
+    .leftJoin(
+      contentsTable,
+      and(eq(contentsTable.id, contentTagsTable.contentId), eq(contentsTable.roomId, roomId), eq(contentsTable.status, "available")),
     )
-    .orderBy(desc(countQuery), tagsTable.name);
+    .where(eq(tagGroupsTable.roomId, roomId))
+    .groupBy(tagGroupsTable.id, tagsTable.id)
+    .orderBy(tagGroupsTable.order, desc(tagCount), tagsTable.name, tagsTable.id);
 
-  const tagList = tagGroups.map((group) => <SideBarTagList roomId={roomId} tagGroup={group} tags={tags} key={group.id} />);
+  if (rows.length === 0) return null;
+
+  const groups = new Map<string, { name: string; tags: SideBarTag[] }>();
+  for (const { groupId, groupName, ...tag } of rows) {
+    const group = groups.get(groupId);
+    if (group) {
+      group.tags.push(tag);
+    } else {
+      groups.set(groupId, { name: groupName, tags: [tag] });
+    }
+  }
 
   return (
-    <div className="w-50 h-full">
-      <div className="w-full h-10 bg-primary text-white-primary text-center leading-10">タグ一覧</div>
-      <div className="border-r border-b border-border-gray">{tagList}</div>
-    </div>
+    <SideBarPanel>
+      {Array.from(groups, ([id, group]) => (
+        <SideBarTagList key={id} roomId={roomId} groupName={group.name} tags={group.tags} />
+      ))}
+    </SideBarPanel>
   );
 }
