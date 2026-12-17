@@ -36,6 +36,7 @@ function ControlButton({
         fill={disabled ? "gray" : "white"}
         className={`${small ? "w-7 h-7" : "w-9 h-9"}`}
       >
+        <title>動画操作</title>
         {children}
       </svg>
     </button>
@@ -77,6 +78,7 @@ const TimeDisplay = memo(function TimeDisplay({ currentTime, maxTime }: { curren
 
 type Props = {
   src?: string;
+  playbackMode?: "hls" | "direct";
   videoRef?: RefObject<HTMLVideoElement | null>;
 };
 
@@ -84,17 +86,26 @@ export function VideoPlayer(props: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const combinedVideoRef = useCombinedRefs(videoRef, props.videoRef);
+  const [directPlaybackFailed, setDirectPlaybackFailed] = useState(false);
 
   useEffect(() => {
     if (!props.src || !videoRef.current) return;
+    setDirectPlaybackFailed(false);
+    if (props.playbackMode === "direct") {
+      videoRef.current.setAttribute("src", props.src);
+      videoRef.current.load();
+      return;
+    }
     if (Hls.isSupported()) {
       const hls = new Hls();
       hls.loadSource(props.src);
       hls.attachMedia(videoRef.current);
+      return () => hls.destroy();
     } else {
       videoRef.current.setAttribute("src", props.src);
+      videoRef.current.load();
     }
-  }, [props.src]);
+  }, [props.playbackMode, props.src]);
 
   const [canPlay, setCanPlay] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -277,10 +288,22 @@ export function VideoPlayer(props: Props) {
         onLoadedMetadata={onLoadedMetadata}
         onTimeUpdate={onTimeUpdate}
         onEnded={() => setIsPlaying(false)}
-        onCanPlay={() => setCanPlay(true)}
+        onCanPlay={() => {
+          setCanPlay(true);
+          setDirectPlaybackFailed(false);
+        }}
+        onError={() => {
+          setCanPlay(false);
+          if (props.playbackMode === "direct") setDirectPlaybackFailed(true);
+        }}
         onEmptied={onEmptied}
         onPlaying={() => setCanPlay(true)}
       />
+      {directPlaybackFailed ? (
+        <p className="pointer-events-none absolute inset-x-4 top-1/2 z-20 -translate-y-1/2 rounded bg-black/80 p-3 text-center text-sm text-white">
+          このブラウザーでは元動画を直接再生できません。下のリンクから元動画をダウンロードしてください。
+        </p>
+      ) : null}
       <div
         onMouseMove={onVideoMouseMove}
         onMouseLeave={onVideoMouseLeave}

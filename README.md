@@ -21,7 +21,7 @@ Nginxコンテナ :80
 
 | パス | 役割 |
 | --- | --- |
-| `main/` | Next.js 16のフロントエンド、Server Actions、Drizzle ORMのスキーマとseed |
+| `main/` | Next.js 16の参照UI、upload sessionクライアント、Drizzle ORMのスキーマとseed |
 | `main/drizzle/` | Git管理するDrizzleのSQLマイグレーションとスキーマ履歴 |
 | `backend/` | Rust/Actix WebのファイルAPI、画像保存、FFmpegによるHLS変換 |
 | `backend/.sqlx/` | 本番Dockerビルドで使うSQLxのオフライン検証メタデータ |
@@ -32,7 +32,9 @@ Nginxコンテナ :80
 | `compose.yaml` | PostgreSQL、Next.js、Rust、Nginxの本番構成 |
 | `compose.dev.yaml` | 開発用PostgreSQLだけを起動する構成 |
 
-メタデータは`./data/db`、実ファイルは`./data/contents`へ永続化されます。変換中の一時ファイルはバックエンドコンテナ内の`/data/tmp`へ保存され、コンテナ再作成時に破棄されます。動画はアップロード後、バックエンドコンテナ内のFFmpegでHLSへ変換されます。
+メタデータは`./data/db`、実ファイルは`./data/contents`へ永続化されます。upload/updateとDB確定はRustがupload session単位で処理し、成功するまでcreateの`contents`作成やupdate対象の変更を行いません。変換中の一時ファイルはバックエンドコンテナ内の`/data/tmp`へ保存され、再起動時に未完了sessionを`interrupted`失敗へ変更して破棄します。
+
+動画はMP4、MOV、WebMを元のバイト列のまま保存します。H.264＋AAC（または音声なし）は再エンコードせずfMP4 HLSへリマックスし、それ以外は元動画を直接再生します。画像はJPEG、PNG、WebP、GIFを元形式で保存し、SVGは受け付けません。
 
 ## 開発環境
 
@@ -72,6 +74,8 @@ Nginxコンテナ :80
    pnpm run dev
    ```
 
+開発時は`NEXT_PUBLIC_FILE_API_URL=http://localhost:20080/file-api`を使用し、Rust側の`ALLOWED_ORIGIN=http://localhost:3000`だけをCORS許可します。本番はNginx配下の`/file-api`を使用する同一オリジン構成です。
+
 ### DBスキーマを変更する
 
 `main/src/db/schema.ts`を変更したら、SQLマイグレーションを生成して内容をレビューし、開発DBへ適用します。
@@ -103,9 +107,9 @@ pnpm run seed
 
 ### SQLxのコンパイル時検証
 
-バックエンドでは`query!`と`query_scalar!`を使用しています。通常の開発ビルドでは`backend/.env`の`DATABASE_URL`へ接続し、SQLとPostgreSQLの型をコンパイル時に検証します。そのため、`cargo check`や`cargo build`の前に開発用PostgreSQLを起動し、最新スキーマを反映してください。
+バックエンドのDB統合テストは`backend/.env`の`DATABASE_URL`へ接続し、一時テストDBへ全migrationを適用します。`cargo test`の前に開発用PostgreSQLを起動してください。通常の`cargo check`はDB接続なしでも実行できます。
 
-SQLまたはDBスキーマを変更した場合は、SQLx CLI 0.9.0を用意し、実DBに対する検証後に本番Dockerビルド用メタデータを更新します。
+`query!`または`query_scalar!`を追加した場合は、SQLx CLI 0.9.0を用意し、実DBに対する検証後に本番Dockerビルド用メタデータを更新します。
 
 ```bash
 cargo install sqlx-cli --version 0.9.0 --locked \
@@ -127,11 +131,10 @@ Composeによる起動、LAN内の別端末からのアップロード、サム�
 
 - `/admin`、`/[roomId]/manager`、ファイルAPIに認証・認可がありません。ルームのアクセスキーも認証セッションを作らず、ルームURLを知っていれば直接アクセスできます。
 - seedが作る`admin`パスワードは現在の認証処理には使われていません。
-- バックエンドは`Cors::permissive()`です。認証を実装する際は許可オリジンを限定してください。
 - Drizzleのマイグレーションは自動ロールバックされません。適用前に生成SQLをレビューし、本番DBをバックアップしてください。
 - バックアップの自動実行と復元試験は用意されていません。
 - Nginx設定はHTTPのみです。LAN内でも通信を暗号化する場合は、証明書とHTTPS設定を追加してください。
-- 動画・画像アップロードの進行状態はバックエンドのメモリ上にあるため、アップロードまたは動画変換中にコンテナを再起動しないでください。
+- upload sessionの状態はDBへ保存されますが、画面更新やバックエンド再起動後のアップロード再開は提供しません。画面更新などで送信が止まった場合は、管理画面の「最近の処理」からキャンセルして新しいsessionで送信してください。`interrupted`になった場合も最初から再送信します。
 
 完全に信頼できるLANへファイアウォールで限定する場合でも、管理・削除機能が無防備であることを理解した上で運用してください。信頼できない端末が1台でもあるネットワークでは、認証・認可の実装をデプロイ条件としてください。
 
@@ -196,6 +199,8 @@ docker compose --env-file .env.production build
 ```
 
 ### 4. DBを初期化する
+
+アップロードセッション導入前の環境から切り替える場合は、空のDBとメディア保存領域を用意してください。
 
 PostgreSQLを起動します。
 

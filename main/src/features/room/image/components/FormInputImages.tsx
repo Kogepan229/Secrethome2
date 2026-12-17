@@ -25,13 +25,21 @@ const IMAGE_UPLOAD_FIELD_HELP =
 
 type FormInputImagesProps = {
   imagesField: FieldMetadata;
+  initialImages?: ExistingImageInput[];
+  onEntriesChange?: (entries: ImageInputEntry[]) => void;
 };
 
-type ImageEntry = {
-  key: string;
-  file: File;
+export type ExistingImageInput = {
+  assetId: string;
+  name: string;
   previewUrl: string;
 };
+
+export type ImageInputEntry = {
+  key: string;
+  previewUrl: string;
+  name: string;
+} & ({ kind: "existing"; assetId: string } | { kind: "upload"; file: File });
 
 function SortableImageCard({
   entry,
@@ -40,14 +48,16 @@ function SortableImageCard({
   onMoveUp,
   onMoveDown,
   onRemove,
+  onReplace,
   onOpenPreview,
 }: {
-  entry: ImageEntry;
+  entry: ImageInputEntry;
   index: number;
   total: number;
   onMoveUp: () => void;
   onMoveDown: () => void;
   onRemove: () => void;
+  onReplace: () => void;
   onOpenPreview: () => void;
 }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
@@ -80,6 +90,9 @@ function SortableImageCard({
           ⋮⋮
         </button>
         <div className="flex-1 min-w-0" />
+        <BasicButton type="button" className="!h-7 !px-2 !text-xs shrink-0" onClick={onReplace} aria-label="この画像を置換する">
+          置換
+        </BasicButton>
         <BasicButton type="button" color="whiteRed" className="!h-7 !px-2 !text-xs shrink-0" onClick={onRemove} aria-label="この画像をリストから外す">
           削除
         </BasicButton>
@@ -98,8 +111,8 @@ function SortableImageCard({
           loading="lazy"
         />
       </button>
-      <div className="px-2 py-1.5 text-xs text-gray-700 truncate shrink-0 border-t border-gray-100" title={entry.file.name}>
-        {entry.file.name}
+      <div className="px-2 py-1.5 text-xs text-gray-700 truncate shrink-0 border-t border-gray-100" title={entry.name}>
+        {entry.name}
       </div>
       <div className="flex gap-1.5 justify-center px-2 pb-2 shrink-0">
         <BasicButton type="button" className="!h-8 flex-1 !text-sm" onClick={onMoveUp} disabled={index === 0} aria-label="ひとつ前へ">
@@ -113,7 +126,7 @@ function SortableImageCard({
   );
 }
 
-function DragPreviewCard({ entry, index }: { entry: ImageEntry; index: number }) {
+function DragPreviewCard({ entry, index }: { entry: ImageInputEntry; index: number }) {
   return (
     <div className="flex w-[min(100%,11rem)] cursor-grabbing flex-col overflow-hidden rounded-xl border border-gray-200 bg-white opacity-[0.97] shadow-2xl [-webkit-tap-highlight-color:transparent] outline-none ring-0 sm:w-52">
       <div className="flex items-center gap-1 px-2 py-1 border-b border-gray-100 bg-gray-50">
@@ -123,19 +136,23 @@ function DragPreviewCard({ entry, index }: { entry: ImageEntry; index: number })
       <div className="relative w-full aspect-[4/3] bg-gray-100">
         <img src={entry.previewUrl} alt="" draggable={false} className="absolute inset-0 h-full w-full object-contain" />
       </div>
-      <div className="px-2 py-1 text-xs truncate" title={entry.file.name}>
-        {entry.file.name}
+      <div className="px-2 py-1 text-xs truncate" title={entry.name}>
+        {entry.name}
       </div>
     </div>
   );
 }
 
-export function FormInputImages({ imagesField }: FormInputImagesProps) {
-  const [imageFiles, setImageFiles] = useState<ImageEntry[]>([]);
+export function FormInputImages({ imagesField, initialImages = [], onEntriesChange }: FormInputImagesProps) {
+  const [imageFiles, setImageFiles] = useState<ImageInputEntry[]>(() =>
+    initialImages.map((image) => ({ key: createId(), kind: "existing", ...image })),
+  );
   const [activeId, setActiveId] = useState<string | null>(null);
   const [previewKey, setPreviewKey] = useState<string | null>(null);
   const previewDialogRef = useRef<HTMLDialogElement>(null);
   const inputImagesRef = useRef<HTMLInputElement>(null);
+  const inputReplaceRef = useRef<HTMLInputElement>(null);
+  const replaceTargetRef = useRef<string | null>(null);
   const control = useControl();
   const filesRef = useRef(imageFiles);
   filesRef.current = imageFiles;
@@ -150,17 +167,18 @@ export function FormInputImages({ imagesField }: FormInputImagesProps) {
   );
 
   useEffect(() => {
-    control.change(imageFiles.map((e) => e.file));
-  }, [imageFiles, control]);
+    control.change(imageFiles.filter((entry) => entry.kind === "upload").map((entry) => entry.file));
+    onEntriesChange?.(imageFiles);
+  }, [imageFiles, control, onEntriesChange]);
 
-  const setEntries = useCallback((updater: ImageEntry[] | ((prev: ImageEntry[]) => ImageEntry[])) => {
+  const setEntries = useCallback((updater: ImageInputEntry[] | ((prev: ImageInputEntry[]) => ImageInputEntry[])) => {
     setImageFiles((prev) => (typeof updater === "function" ? updater(prev) : updater));
   }, []);
 
   useEffect(() => {
     return () => {
       for (const e of filesRef.current) {
-        URL.revokeObjectURL(e.previewUrl);
+        if (e.kind === "upload") URL.revokeObjectURL(e.previewUrl);
       }
     };
   }, []);
@@ -253,19 +271,41 @@ export function FormInputImages({ imagesField }: FormInputImagesProps) {
       return;
     }
     const fileArray = Array.from(files);
-    const newEntries: ImageEntry[] = fileArray.map((file) => ({
+    const newEntries: ImageInputEntry[] = fileArray.map((file) => ({
       key: createId(),
+      kind: "upload",
       file,
+      name: file.name,
       previewUrl: URL.createObjectURL(file),
     }));
     setEntries((current) => [...current, ...newEntries]);
     inputImagesRef.current!.value = "";
   };
 
+  const replaceEntry = (key: string) => {
+    replaceTargetRef.current = key;
+    inputReplaceRef.current?.click();
+  };
+
+  const handleReplaceImage = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    const key = replaceTargetRef.current;
+    e.target.value = "";
+    replaceTargetRef.current = null;
+    if (!file || !key) return;
+    setEntries((current) =>
+      current.map((entry) => {
+        if (entry.key !== key) return entry;
+        if (entry.kind === "upload") URL.revokeObjectURL(entry.previewUrl);
+        return { key, kind: "upload", file, name: file.name, previewUrl: URL.createObjectURL(file) };
+      }),
+    );
+  };
+
   const removeAt = (key: string) => {
     setEntries((current) => {
       const entry = current.find((x) => x.key === key);
-      if (entry) URL.revokeObjectURL(entry.previewUrl);
+      if (entry?.kind === "upload") URL.revokeObjectURL(entry.previewUrl);
       return current.filter((x) => x.key !== key);
     });
   };
@@ -291,7 +331,15 @@ export function FormInputImages({ imagesField }: FormInputImagesProps) {
       <BasicButton type="button" onClick={() => inputImagesRef.current?.click()}>
         画像を追加
       </BasicButton>
-      <input ref={inputImagesRef} multiple type="file" accept="image/*" onChange={handleOnChangeImages} className="hidden" />
+      <input
+        ref={inputImagesRef}
+        multiple
+        type="file"
+        accept="image/jpeg,image/png,image/webp,image/gif"
+        onChange={handleOnChangeImages}
+        className="hidden"
+      />
+      <input ref={inputReplaceRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={handleReplaceImage} className="hidden" />
       <DndContext
         sensors={sensors}
         collisionDetection={closestCenter}
@@ -313,6 +361,7 @@ export function FormInputImages({ imagesField }: FormInputImagesProps) {
                 onMoveUp={() => moveIndex(index, index - 1)}
                 onMoveDown={() => moveIndex(index, index + 1)}
                 onRemove={() => removeAt(entry.key)}
+                onReplace={() => replaceEntry(entry.key)}
                 onOpenPreview={() => setPreviewKey(entry.key)}
               />
             ))}
@@ -340,7 +389,7 @@ export function FormInputImages({ imagesField }: FormInputImagesProps) {
           >
             <div className="flex shrink-0 items-start justify-between gap-3">
               <div className="min-w-0 flex-1">
-                <p className="break-all text-sm text-gray-200">{previewEntry.file.name}</p>
+                <p className="break-all text-sm text-gray-200">{previewEntry.name}</p>
                 {previewTotal > 1 ? (
                   <p className="mt-1 text-xs tabular-nums text-gray-400">
                     {previewIndex + 1} / {previewTotal}
@@ -368,7 +417,7 @@ export function FormInputImages({ imagesField }: FormInputImagesProps) {
               <div className="flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-auto rounded-lg bg-black/40 p-2">
                 <img
                   src={previewEntry.previewUrl}
-                  alt={previewEntry.file.name}
+                  alt={previewEntry.name}
                   draggable={false}
                   className="max-h-full w-auto max-w-full object-contain"
                 />

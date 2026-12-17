@@ -1,6 +1,7 @@
 "use client";
-import { getFormProps, type SubmissionResult, useForm } from "@conform-to/react";
+import { getFormProps, useForm } from "@conform-to/react";
 import { parseWithZod } from "@conform-to/zod/v4";
+import { createId } from "@paralleldrive/cuid2";
 import { useState } from "react";
 
 import { Form } from "@/components/form/Form";
@@ -9,14 +10,12 @@ import { FormHidden } from "@/components/form/FormHidden";
 import { FormInputText } from "@/components/form/FormInputText";
 import { FormInputTextArea } from "@/components/form/FormInputTextArea";
 import { FormSubmitCalcel } from "@/components/form/FormSubmitCancel";
-import { useProgressBar } from "@/components/form/ProgressBar";
 import { MessageModal } from "@/components/MessageModal";
-import { submitContentTags } from "../../common/actions";
+import { useUploadSession } from "../../common/hooks/useUploadSession";
 import { FormTag } from "../../common/components/FormTag";
 import type { TagGroupSchema, TagSchema } from "../../common/schema";
-import { objectToFormData } from "../../common/utils/formdata";
-import { deleteImageInfo, submitUploadImageInfo } from "../actions";
-import { uploadImageContentInfoSchema, uploadImageContentSchema } from "../schema";
+import { describeFile, getImagePartSources } from "../../common/utils/uploadSession";
+import { uploadImageContentSchema } from "../schema";
 import { FormInputImages } from "./FormInputImages";
 
 export type ImageUploadFormProps = {
@@ -25,14 +24,10 @@ export type ImageUploadFormProps = {
 };
 
 export function ImageUploadForm(props: ImageUploadFormProps) {
-  const [isUploading, setIsUploading] = useState(false);
+  const { isUploading, isQueued, uploadError, progressBar, startUpload } = useUploadSession();
   const [selectedTagList, setSelectedTagList] = useState<TagSchema[]>([]);
 
-  const { focusProgressBar, progressBar } = useProgressBar(isUploading);
-
-  const [lastResult, setLastResult] = useState<SubmissionResult<string[]> | null>(null);
   const [form, fields] = useForm({
-    lastResult,
     onValidate({ formData }) {
       return parseWithZod(formData, { schema: uploadImageContentSchema });
     },
@@ -42,31 +37,31 @@ export function ImageUploadForm(props: ImageUploadFormProps) {
     onSubmit: async (e) => {
       e.preventDefault();
 
-      const info = await uploadImageContentInfoSchema.safeParseAsync(form.value);
-      if (!info.success || !form.value || !form.value.images) {
+      const info = await uploadImageContentSchema.safeParseAsync(form.value);
+      if (!info.success) {
         return;
       }
 
-      setIsUploading(true);
-      focusProgressBar();
-
-      const resultInfo = await submitUploadImageInfo(objectToFormData(info.data));
-      if (resultInfo.id === null) {
-        setLastResult(resultInfo.submission);
-        setIsUploading(false);
-        return;
-      }
-
-      const resultTags = await submitContentTags({
-        id: resultInfo.id,
-        tags: selectedTagList.map((tag) => tag.id),
+      const files = info.data.images;
+      const entries = files.map((file) => ({ clientId: createId(), file }));
+      const filesByClientId = new Map(entries.map((entry) => [entry.clientId, entry.file]));
+      await startUpload(async () => {
+        const manifest = [];
+        for (const entry of entries) {
+          manifest.push({ kind: "upload" as const, clientId: entry.clientId, file: await describeFile(entry.file) });
+        }
+        return {
+          request: {
+            operation: "create",
+            roomId: props.roomId,
+            title: info.data.title,
+            description: info.data.description,
+            tagIds: selectedTagList.map((tag) => tag.id),
+            media: { type: "image", manifest },
+          },
+          sources: (session) => getImagePartSources(session, filesByClientId),
+        };
       });
-      if (!resultTags) {
-        // TODO: set error
-        await deleteImageInfo(resultInfo.id);
-        setIsUploading(false);
-        return;
-      }
     },
   });
 
@@ -78,7 +73,7 @@ export function ImageUploadForm(props: ImageUploadFormProps) {
         <FormTag label={"タグ"} tagGroups={props.tagGroups} selectedTags={selectedTagList} setSelectedTags={setSelectedTagList} />
         <FormInputImages imagesField={fields.images} />
         <FormHidden field={fields.roomId} />
-        <FormBottom formErrors={form.errors}>
+        <FormBottom formErrors={uploadError ?? form.errors}>
           {progressBar}
           <FormSubmitCalcel
             cancelText="戻る"
@@ -89,7 +84,7 @@ export function ImageUploadForm(props: ImageUploadFormProps) {
           />
         </FormBottom>
       </Form>
-      <MessageModal open={form.status === "success"} message="追加しました" closeText="戻る" onClose={`/${props.roomId}/manager`} />
+      <MessageModal open={isQueued} message="アップロードを受け付けました" closeText="処理状況へ" onClose={`/${props.roomId}/manager`} />
     </>
   );
 }

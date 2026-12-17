@@ -10,21 +10,17 @@ use config::CONFIG;
 use error::AppError;
 use middleware::log_internal_error;
 use tokio::fs::create_dir_all;
-use upload_thumbnail::upload_thumbnail_handler;
-use upload_video::{
-    start_video_processing_worker, upload_video_chunk_handler, upload_video_start_handler,
+use upload_sessions::{
+    cancel_upload_session_handler, create_upload_session_handler, finalize_upload_session_handler,
+    get_upload_session_handler, list_upload_sessions_handler, recover_interrupted_sessions,
+    retry_upload_session_handler, start_upload_session_worker, upload_session_part_handler,
 };
-
-use crate::upload_images::{upload_images_image_handler, upload_images_start_handler};
 
 mod config;
 mod error;
 mod filehash;
-mod files;
 mod middleware;
-mod upload_images;
-mod upload_thumbnail;
-mod upload_video;
+mod upload_sessions;
 
 #[actix_web::main]
 async fn main() -> std::io::Result<()> {
@@ -37,8 +33,13 @@ async fn main() -> std::io::Result<()> {
     if let Some(tmp_dir) = &CONFIG.tmp_dir {
         create_dir_all(tmp_dir).await?;
     }
+    create_dir_all(CONFIG.data_dir.join("contents")).await?;
 
-    let sender = start_video_processing_worker(db_pool.clone());
+    recover_interrupted_sessions(&db_pool)
+        .await
+        .expect("Failed to recover interrupted upload sessions");
+    start_upload_session_worker(db_pool.clone());
+    let allowed_origin = CONFIG.allowed_origin.clone();
 
     HttpServer::new(move || {
         let mut temp_file_config = TempFileConfig::default();
@@ -46,22 +47,31 @@ async fn main() -> std::io::Result<()> {
             temp_file_config = temp_file_config.directory(tmp_dir);
         }
 
+        let cors = match allowed_origin.as_deref() {
+            Some(origin) => Cors::default()
+                .allowed_origin(origin)
+                .allowed_methods(vec!["GET", "POST", "PUT", "DELETE"])
+                .allow_any_header(),
+            None => Cors::default(),
+        };
+
         App::new()
-            .wrap(Cors::permissive())
+            .wrap(cors)
             .wrap(Logger::new("[%r] Status: %s"))
             .wrap(from_fn(log_internal_error))
             .app_data(temp_file_config)
             .app_data(web::Data::new(db_pool.clone()))
-            .app_data(web::Data::new(sender.clone()))
             .service(actix_files::Files::new(
                 "files",
                 CONFIG.data_dir.join("contents"),
             ))
-            .service(upload_thumbnail_handler)
-            .service(upload_video_start_handler)
-            .service(upload_video_chunk_handler)
-            .service(upload_images_start_handler)
-            .service(upload_images_image_handler)
+            .service(create_upload_session_handler)
+            .service(upload_session_part_handler)
+            .service(finalize_upload_session_handler)
+            .service(get_upload_session_handler)
+            .service(list_upload_sessions_handler)
+            .service(retry_upload_session_handler)
+            .service(cancel_upload_session_handler)
             .service(health)
             .service(test)
     })

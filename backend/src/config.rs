@@ -11,6 +11,7 @@ pub struct Config {
     pub database_url: String,
     pub data_dir: PathBuf,
     pub tmp_dir: Option<PathBuf>,
+    pub allowed_origin: Option<String>,
 }
 
 fn default_host() -> String {

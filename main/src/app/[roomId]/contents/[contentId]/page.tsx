@@ -4,9 +4,11 @@ import Link from "next/link";
 import { BasicButton } from "@/components/BasicButton";
 import { db } from "@/db/db";
 import { contentsTable } from "@/db/schema";
+import { getRoomType } from "@/features/room/common/utils/rooms";
+import { getContentImages } from "@/features/room/image/utils/imageContent";
 import { VideoPlayer } from "@/features/room/video/components/VideoPlayer";
-import { getVideoId } from "@/features/room/video/utils/videoContent";
-import { getVideoUrl } from "@/features/room/video/utils/videoUrl";
+import { getVideoInfo } from "@/features/room/video/utils/videoContent";
+import { getOriginalVideoUrl, getVideoPlaybackUrl } from "@/features/room/video/utils/videoUrl";
 
 export default async function ContentPage({ params }: PageProps<"/[roomId]/contents/[contentId]">) {
   const { roomId, contentId } = await params;
@@ -17,15 +19,34 @@ export default async function ContentPage({ params }: PageProps<"/[roomId]/conte
       .where(and(eq(contentsTable.id, contentId), eq(contentsTable.status, "available")))
   ).at(0);
 
-  if (!content) {
+  if (!content || content.roomId !== roomId) {
     return <div>コンテンツが存在しません</div>;
   }
 
-  const videoId = await getVideoId(contentId);
+  const isImageRoom = (await getRoomType(roomId)) === "image";
+  const images = isImageRoom ? await getContentImages(contentId) : [];
+  const video = isImageRoom ? null : await getVideoInfo(contentId);
 
   return (
     <div className="w-[90%] max-w-220 m-auto">
-      {videoId ? <VideoPlayer src={getVideoUrl(videoId)} /> : <div>ビデオが存在しません</div>}
+      {isImageRoom && (
+        <ul className="flex flex-col items-center gap-4">
+          {images.map((image) => (
+            <li key={image.assetId} className="max-w-full">
+              <img src={image.previewUrl} alt={image.name} loading="lazy" className="h-auto max-w-full" />
+            </li>
+          ))}
+        </ul>
+      )}
+      {video && (
+        <>
+          <VideoPlayer src={getVideoPlaybackUrl(video)} playbackMode={video.playbackMode} />
+          <a className="mt-1 inline-block text-cyan-700 underline" href={getOriginalVideoUrl(video.storageKey)} download={video.originalName}>
+            元動画をダウンロード
+          </a>
+        </>
+      )}
+      {!isImageRoom && !video && <div>ビデオが存在しません</div>}
       <div>
         <div className="flex mt-1">
           <div className="grow">

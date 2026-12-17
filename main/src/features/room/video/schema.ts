@@ -13,13 +13,13 @@ function createDescriptionSchema() {
 function createVideoFileSchema() {
   return z
     .file({ error: "ファイルを選択してください" })
-    .mime(["video/mp4", "video/webm", "video/ogg", "video/quicktime"], { error: "動画ファイルではありません" });
+    .mime(["video/mp4", "video/webm", "video/quicktime"], { error: "対応していない動画ファイルです" });
 }
 
 function createImageFileSchema() {
   return z
     .file({ error: "ファイルを選択してください" })
-    .mime(["image/png", "image/jpeg", "image/gif", "image/svg+xml", "image/webp"], { error: "画像ファイルではありません" });
+    .mime(["image/png", "image/jpeg", "image/gif", "image/webp"], { error: "対応していない画像ファイルです" });
 }
 
 export const uploadVideoContentInfoSchema = createInsertSchema(contentsTable, {

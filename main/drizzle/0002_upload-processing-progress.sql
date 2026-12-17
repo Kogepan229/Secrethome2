@@ -1,0 +1,2 @@
+ALTER TABLE "upload_sessions" ADD COLUMN "processing_progress" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
+ALTER TABLE "upload_sessions" ADD CONSTRAINT "upload_sessions_processing_progress_check" CHECK ("upload_sessions"."processing_progress" BETWEEN 0 AND 100);

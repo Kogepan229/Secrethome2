@@ -13,7 +13,7 @@ function createDescriptionSchema() {
 function createImageFileSchema() {
   return z
     .file({ error: "ファイルを選択してください" })
-    .mime(["image/png", "image/jpeg", "image/gif", "image/svg+xml", "image/webp"], { error: "画像ファイルではありません" });
+    .mime(["image/png", "image/jpeg", "image/gif", "image/webp"], { error: "対応していない画像ファイルです" });
 }
 
 export const uploadImageContentInfoSchema = createInsertSchema(contentsTable, {
@@ -26,5 +26,22 @@ export const uploadImageContentInfoSchema = createInsertSchema(contentsTable, {
 });
 
 export const uploadImageContentSchema = uploadImageContentInfoSchema.extend({
-  images: createImageFileSchema().array().min(1, "1枚以上必要です"),
+  // A single named file input is represented as File in Conform's raw payload.
+  images: z.preprocess((value) => (value instanceof File ? [value] : value), createImageFileSchema().array().min(1, "1枚以上必要です")),
 });
+
+export const updateImageContentInfoSchema = createInsertSchema(contentsTable, {
+  id: (schema) => schema.nonoptional(),
+  title: createTitleSchema(),
+  description: createDescriptionSchema(),
+}).pick({
+  id: true,
+  title: true,
+  description: true,
+});
+
+export const updateImageContentSchema = updateImageContentInfoSchema.extend({
+  images: createImageFileSchema().array().optional(),
+});
+
+export type UpdateImageContentSchema = z.infer<typeof updateImageContentSchema>;

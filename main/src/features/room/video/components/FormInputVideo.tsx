@@ -11,10 +11,11 @@ type FormInputVideoProps = {
   videoField: FieldMetadata;
   thumbnailField: FieldMetadata;
   initialVideoUrl?: string;
+  initialVideoMode?: "hls" | "direct";
   initialThumbnailUrl?: string;
 };
 
-export function FormInputVideo({ videoField, thumbnailField, initialVideoUrl, initialThumbnailUrl }: FormInputVideoProps) {
+export function FormInputVideo({ videoField, thumbnailField, initialVideoUrl, initialVideoMode, initialThumbnailUrl }: FormInputVideoProps) {
   const [thumbnailSrc, setThumbnailSrc] = useState<string | undefined>(undefined);
   const videoRef = useRef<HTMLVideoElement>(null);
   const inputThumbnailRef = useRef<HTMLInputElement>(null);
@@ -22,7 +23,7 @@ export function FormInputVideo({ videoField, thumbnailField, initialVideoUrl, in
   const loadInitialVideo = useCallback(() => {
     if (!videoRef.current || !initialVideoUrl) return;
 
-    if (Hls.isSupported()) {
+    if (initialVideoMode !== "direct" && Hls.isSupported()) {
       videoRef.current.removeAttribute("src");
       const hls = new Hls();
       hls.loadSource(initialVideoUrl);
@@ -31,7 +32,7 @@ export function FormInputVideo({ videoField, thumbnailField, initialVideoUrl, in
       videoRef.current.setAttribute("src", initialVideoUrl);
     }
     videoRef.current.load();
-  }, [initialVideoUrl]);
+  }, [initialVideoMode, initialVideoUrl]);
 
   function handleOnChangeVideo(e: ChangeEvent<HTMLInputElement>) {
     if (!videoRef.current) return;
@@ -98,7 +99,7 @@ export function FormInputVideo({ videoField, thumbnailField, initialVideoUrl, in
         <span className={formStyles.label()}>動画ファイル</span>
         <input
           {...getInputProps(videoField, { type: "file" })}
-          accept="video/*"
+          accept="video/mp4,video/quicktime,video/webm"
           className="block w-full mt-1 file:h-8 cursor-pointer file:rounded-lg file:p-1.5 file:leading-4 file:bg-white file:border file:border-border-primary file:text-black hover:file:bg-hover-gray active:file:bg-active-gray file:cursor-pointer"
           onChange={handleOnChangeVideo}
         />
@@ -111,7 +112,7 @@ export function FormInputVideo({ videoField, thumbnailField, initialVideoUrl, in
         <span className={formStyles.label()}>サムネイル</span>
         <input
           {...getInputProps(thumbnailField, { type: "file" })}
-          accept="image/*"
+          accept="image/jpeg,image/png,image/webp,image/gif"
           className="block w-full mt-1 file:h-8 cursor-pointer file:rounded-lg file:p-1.5 file:leading-4 file:bg-white file:border file:border-border-primary file:text-black hover:file:bg-hover-gray active:file:bg-active-gray file:cursor-pointer"
           onChange={handleOnChangeThumbnail}
           ref={inputThumbnailRef}

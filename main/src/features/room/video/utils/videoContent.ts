@@ -1,11 +1,18 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/db/db";
-import { contentVideoTable } from "@/db/schema";
+import { contentVideoTable, mediaAssetsTable } from "@/db/schema";
 
-export async function getVideoId(contentId: string): Promise<string | null> {
-  const result = await db
-    .select({ videoId: contentVideoTable.videoId })
-    .from(contentVideoTable)
-    .where(eq(contentVideoTable.contentId, contentId));
-  return result.at(0)?.videoId ?? null;
+export async function getVideoInfo(contentId: string) {
+  return (
+    await db
+      .select({
+        assetId: contentVideoTable.assetId,
+        playbackMode: contentVideoTable.playbackMode,
+        storageKey: mediaAssetsTable.storageKey,
+        originalName: mediaAssetsTable.originalName,
+      })
+      .from(contentVideoTable)
+      .innerJoin(mediaAssetsTable, eq(contentVideoTable.assetId, mediaAssetsTable.id))
+      .where(eq(contentVideoTable.contentId, contentId))
+  ).at(0);
 }

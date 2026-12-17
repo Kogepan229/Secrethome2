@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ContentsGridHeader } from "@/components/ContentsGridHeader";
+import { UploadSessionList } from "@/features/room/common/components/UploadSessionList";
 
 const LinkItem = ({ url, text }: { url: string; text: string }) => {
   return (
@@ -21,6 +22,7 @@ export default async function ManagerPage({ params }: { params: Promise<{ roomId
         <LinkItem url={`/${roomId}/manager/upload`} text={"コンテンツ追加"} />
         <LinkItem url={`/${roomId}/manager/tags`} text={"タグ管理"} />
       </div>
+      <UploadSessionList roomId={roomId} />
     </main>
   );
 }

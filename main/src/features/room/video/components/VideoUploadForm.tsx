@@ -1,5 +1,5 @@
 "use client";
-import { getFormProps, type SubmissionResult, useForm } from "@conform-to/react";
+import { getFormProps, useForm } from "@conform-to/react";
 import { parseWithZod } from "@conform-to/zod/v4";
 import { useState } from "react";
 import { Form } from "@/components/form/Form";
@@ -8,16 +8,12 @@ import { FormHidden } from "@/components/form/FormHidden";
 import { FormInputText } from "@/components/form/FormInputText";
 import { FormInputTextArea } from "@/components/form/FormInputTextArea";
 import { FormSubmitCalcel } from "@/components/form/FormSubmitCancel";
-import { useProgressBar } from "@/components/form/ProgressBar";
 import { MessageModal } from "@/components/MessageModal";
-import { submitContentTags } from "../../common/actions";
+import { useUploadSession } from "../../common/hooks/useUploadSession";
 import { FormTag } from "../../common/components/FormTag";
 import type { TagGroupSchema, TagSchema } from "../../common/schema";
-import { objectToFormData } from "../../common/utils/formdata";
-import { uploadThumbnail } from "../../common/utils/uploadThumbnail";
-import { deleteVideoInfo, submitUploadVideoInfo } from "../actions";
+import { describeFile, describeVideoFile, getVideoPartSources } from "../../common/utils/uploadSession";
 import { uploadVideoContentInfoSchema, uploadVideoContentSchema } from "../schema";
-import { uploadVideo } from "../utils/uploadVideo";
 import { FormInputVideo } from "./FormInputVideo";
 
 export type VideoUploadFormProps = {
@@ -25,29 +21,11 @@ export type VideoUploadFormProps = {
   tagGroups: Promise<TagGroupSchema[]>;
 };
 
-async function uploadMediaContents(id: string, thumbnail: File, video: File): Promise<boolean> {
-  const resultThumbnail = await uploadThumbnail(thumbnail, id);
-  if (!resultThumbnail) {
-    return false;
-  }
-
-  const resultVideo = await uploadVideo(video, id);
-  if (!resultVideo) {
-    return false;
-  }
-
-  return true;
-}
-
 export function VideoUploadForm(props: VideoUploadFormProps) {
-  const [isUploading, setIsUploading] = useState(false);
+  const { isUploading, isQueued, uploadError, progressBar, startUpload } = useUploadSession();
   const [selectedTagList, setSelectedTagList] = useState<TagSchema[]>([]);
 
-  const { focusProgressBar, progressBar } = useProgressBar(isUploading);
-
-  const [lastResult, setLastResult] = useState<SubmissionResult<string[]> | null>(null);
   const [form, fields] = useForm({
-    lastResult,
     onValidate({ formData }) {
       return parseWithZod(formData, { schema: uploadVideoContentSchema });
     },
@@ -62,38 +40,22 @@ export function VideoUploadForm(props: VideoUploadFormProps) {
         return;
       }
 
-      setIsUploading(true);
-      focusProgressBar();
-
-      const resultInfo = await submitUploadVideoInfo(objectToFormData(info.data));
-      if (resultInfo.id === null) {
-        setLastResult(resultInfo.submission);
-        setIsUploading(false);
-        return;
-      }
-
-      const resultTags = await submitContentTags({
-        id: resultInfo.id,
-        tags: selectedTagList.map((tag) => tag.id),
+      const video = form.value.video;
+      const thumbnailFile = form.value.thumbnail;
+      await startUpload(async () => {
+        const [source, thumbnail] = await Promise.all([describeVideoFile(video), describeFile(thumbnailFile)]);
+        return {
+          request: {
+            operation: "create",
+            roomId: props.roomId,
+            title: info.data.title,
+            description: info.data.description,
+            tagIds: selectedTagList.map((tag) => tag.id),
+            media: { type: "video", source, thumbnail },
+          },
+          sources: (session) => getVideoPartSources(session, video, thumbnailFile),
+        };
       });
-      if (!resultTags) {
-        // TODO: set error
-        await deleteVideoInfo(resultInfo.id);
-        setIsUploading(false);
-        return;
-      }
-
-      const success = await uploadMediaContents(resultInfo.id, form.value.thumbnail, form.value.video);
-      if (!success) {
-        // TODO: set error
-        await deleteVideoInfo(resultInfo.id);
-        setIsUploading(false);
-        return;
-      }
-
-      setLastResult(resultInfo.submission);
-      setIsUploading(false);
-      return;
     },
   });
 
@@ -105,7 +67,7 @@ export function VideoUploadForm(props: VideoUploadFormProps) {
         <FormTag label={"タグ"} tagGroups={props.tagGroups} selectedTags={selectedTagList} setSelectedTags={setSelectedTagList} />
         <FormInputVideo videoField={fields.video} thumbnailField={fields.thumbnail} />
         <FormHidden field={fields.roomId} />
-        <FormBottom formErrors={form.errors}>
+        <FormBottom formErrors={uploadError ?? form.errors}>
           {progressBar}
           <FormSubmitCalcel
             cancelText="戻る"
@@ -116,7 +78,7 @@ export function VideoUploadForm(props: VideoUploadFormProps) {
           />
         </FormBottom>
       </Form>
-      <MessageModal open={form.status === "success"} message="追加しました" closeText="戻る" onClose={`/${props.roomId}/manager`} />
+      <MessageModal open={isQueued} message="アップロードを受け付けました" closeText="処理状況へ" onClose={`/${props.roomId}/manager`} />
     </>
   );
 }

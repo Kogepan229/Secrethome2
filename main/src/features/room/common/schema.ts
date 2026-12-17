@@ -12,11 +12,6 @@ export const tagSchema = createSelectSchema(tagsTable);
 
 export const tagWithCountSchema = tagSchema.extend({ count: z.number() });
 
-export const uploadTagsSchema = z.object({
-  id: z.string(),
-  tags: z.array(z.string()),
-});
-
 export type ContentSchema = z.infer<typeof contentSchema>;
 
 export type TagGroupSchema = z.infer<typeof tagGroupSchema>;

@@ -1,5 +1,4 @@
 "use client";
-import type { Progress } from "ky";
 import { useCallback, useMemo, useRef, useState } from "react";
 
 export const useProgressBar = (enabled: boolean) => {
@@ -10,10 +9,7 @@ export const useProgressBar = (enabled: boolean) => {
     scrollRef.current?.scrollIntoView();
   }, []);
 
-  const onProgress = useCallback((upload: Progress) => {
-    if (!upload.totalBytes) return;
-    setProgress(Math.round((upload.transferredBytes / upload.totalBytes) * 100));
-  }, []);
+  const updateProgress = useCallback((value: number) => setProgress(Math.min(100, Math.max(0, value))), []);
 
   const progressBar = useMemo(
     () =>
@@ -29,6 +25,6 @@ export const useProgressBar = (enabled: boolean) => {
   return {
     focusProgressBar: focusProgressBar,
     progressBar: progressBar,
-    onProgress: onProgress,
+    updateProgress,
   };
 };
