@@ -76,6 +76,8 @@ services:
     restart: unless-stopped
     ports:
       - "${HTTP_BIND_ADDRESS:-0.0.0.0}:${HTTP_PORT:-80}:80"
+    volumes:
+      - ./data/contents:/srv/contents:ro
     depends_on:
       backend:
         condition: service_healthy
