@@ -13,7 +13,7 @@ export function ContentPanel({ content, tags }: { content: ContentSchema; tags: 
   }
 
   return (
-    <article className="relative h-full rounded-sm border border-border-gray hover:shadow-md">
+    <article className="relative h-full rounded-sm border border-border-gray hover:shadow-md motion-safe:transition-[translate,box-shadow] motion-safe:duration-200 motion-safe:hover:-translate-y-1">
       <Link href={`${contentsLink}/${content.id}`} className="block after:absolute after:inset-0 after:rounded-sm">
         <div className="relative aspect-video bg-hover-gray">
           {content.thumbnailId && (
