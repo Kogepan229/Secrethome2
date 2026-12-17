@@ -1,5 +1,6 @@
 import { desc, eq, getTableColumns } from "drizzle-orm";
 import Link from "next/link";
+import { buttonStyle } from "@/components/BasicButton";
 import { db } from "@/db/db";
 import { contentTagsTable, tagGroupsTable, tagsTable } from "@/db/schema";
 import { TagCreateForm } from "@/features/room/tag/components/TagCreateForm";
@@ -28,7 +29,6 @@ function TagGroupItem({
         <div className="p-2">
           <span className="block font-bold text-black-primary">{name}</span>
           <span className="block h-4 mt-1 leading-4 text-sm text-disabled-gray">{description}</span>
-          {/* <span className={css.tag_group_item_desc}>これは概要</span> */}
         </div>
       </Link>
     </div>
@@ -53,21 +53,26 @@ async function TagList({ tagGroupId }: { tagGroupId: string }) {
   return <div>{tagElements}</div>;
 }
 
-async function TagGroupInfo({ tagGroupId }: { tagGroupId: string | undefined }) {
-  if (tagGroupId === undefined) return null;
-
-  const tagGroup = (await db.select().from(tagGroupsTable).where(eq(tagGroupsTable.id, tagGroupId))).at(0);
+function TagGroupInfo({ tagGroup }: { tagGroup: typeof tagGroupsTable.$inferSelect | undefined }) {
   if (tagGroup === undefined) return null;
 
   return (
     <>
-      <span className="block my-1 text-primary text-lg font-bold">タググループ情報</span>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="my-1 text-primary text-lg font-bold">タググループ情報</h2>
+        <Link
+          href={`/${encodeURIComponent(tagGroup.roomId)}/manager/tags/${encodeURIComponent(tagGroup.id)}/edit`}
+          className={buttonStyle({ class: "inline-flex items-center px-3" })}
+        >
+          編集
+        </Link>
+      </div>
       <span>{tagGroup.name}</span>
       <span>{tagGroup.description}</span>
       <span className="block my-1 text-primary text-lg font-bold">タグ追加</span>
-      <TagCreateForm tagGroupId={tagGroupId} />
+      <TagCreateForm tagGroupId={tagGroup.id} />
       <span className="block my-1 text-primary text-lg font-bold">タグリスト</span>
-      <TagList tagGroupId={tagGroupId} />
+      <TagList tagGroupId={tagGroup.id} />
     </>
   );
 }
@@ -77,14 +82,14 @@ export default async function TagsManagerPage({
   searchParams,
 }: {
   params: Promise<{ roomId: string }>;
-  searchParams: Promise<{ id?: string }>;
+  searchParams: Promise<{ id?: string | string[] }>;
 }) {
   const { roomId } = await params;
   const { id } = await searchParams;
 
   const tagGroups = await db.select().from(tagGroupsTable).where(eq(tagGroupsTable.roomId, roomId)).orderBy(tagGroupsTable.order);
 
-  const selectedId = id ?? tagGroups.at(0)?.id;
+  const selectedGroup = tagGroups.find((group) => group.id === id) ?? tagGroups.at(0);
 
   const tagGroupElements = tagGroups.map((tagGroup) => (
     <TagGroupItem
@@ -92,7 +97,7 @@ export default async function TagsManagerPage({
       id={tagGroup.id}
       name={tagGroup.name}
       description={tagGroup.description}
-      selected={tagGroup.id === selectedId}
+      selected={tagGroup.id === selectedGroup?.id}
       key={tagGroup.id}
     />
   ));
@@ -106,9 +111,7 @@ export default async function TagsManagerPage({
           <div className="w-full border rounded-sm border-border-light-gray overflow-y-auto">{tagGroupElements}</div>
         </div>
         <div className="flex flex-col grow basis-0 w-full">
-          <TagGroupInfo tagGroupId={selectedId} />
-          {/* <span className={css.item_header}>タグリスト</span> */}
-          {/* <div className={css.tag_group_container}>{tagGroups}</div> */}
+          <TagGroupInfo tagGroup={selectedGroup} />
         </div>
       </div>
     </main>

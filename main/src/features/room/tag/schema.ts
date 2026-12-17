@@ -1,12 +1,17 @@
 import { createInsertSchema } from "drizzle-zod";
-import type { z } from "zod";
+import { z } from "zod";
 import { tagGroupsTable, tagsTable } from "@/db/schema";
 
-export const createTagGroupSchema = createInsertSchema(tagGroupsTable).omit({ id: true, createdAt: true, order: true });
+export const createTagGroupSchema = createInsertSchema(tagGroupsTable, {
+  name: (schema) => schema.trim().min(1, "1文字以上必要です"),
+  description: z
+    .string()
+    .trim()
+    .nullish()
+    .transform((value) => value || null),
+}).pick({ roomId: true, name: true, description: true });
 
-export const updateTagGroupSchema = createInsertSchema(tagGroupsTable)
-  .omit({ roomId: true, createdAt: true, order: true })
-  .required({ id: true });
+export const updateTagGroupSchema = createTagGroupSchema.extend({ id: z.string().min(1) });
 
 export const createTagSchema = createInsertSchema(tagsTable, {
   name: (schema) => schema.trim().min(1, "1文字以上必要です"),

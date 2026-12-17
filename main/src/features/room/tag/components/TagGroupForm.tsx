@@ -17,7 +17,7 @@ import { createTagGroupSchema, type UpdateTagGroupSchema, updateTagGroupSchema }
 
 export type TagGroupFormProps = {
   initialValue?: UpdateTagGroupSchema;
-  roomId?: string;
+  roomId: string;
   backText: string;
   backUrl: string;
   submitText: string;
@@ -27,7 +27,7 @@ export type TagGroupFormProps = {
 export function TagGroupForm(props: TagGroupFormProps) {
   const isUpdate = props.initialValue !== undefined;
   const [lastResult, action] = useActionState(isUpdate ? updateTagGroupAction : createTagGroupAction, undefined);
-  const [form, fields] = useForm({
+  const [form, fields] = useForm<Omit<UpdateTagGroupSchema, "id"> & { id?: string }>({
     lastResult,
     onValidate({ formData }) {
       return parseWithZod(formData, { schema: isUpdate ? updateTagGroupSchema : createTagGroupSchema });
@@ -35,10 +35,7 @@ export function TagGroupForm(props: TagGroupFormProps) {
     onSubmit(e) {
       e.stopPropagation();
     },
-    // defaultValue: isUpdate ? props.initialValue : { roomId: undefined },
-    // defaultValue: { roomId: "" },
-    // defaultValue: { roomId: props.roomId, ...props.initialValue },
-    defaultValue: isUpdate ? { ...props.initialValue } : { roomId: props.roomId },
+    defaultValue: props.initialValue ?? { roomId: props.roomId },
     shouldValidate: "onBlur",
     shouldRevalidate: "onInput",
   });
@@ -46,10 +43,11 @@ export function TagGroupForm(props: TagGroupFormProps) {
   return (
     <FormContainer>
       <Form {...getFormProps(form)} action={action}>
-        <FormHeader title={"タググループ作成"} />
+        <FormHeader title={isUpdate ? "タググループ編集" : "タググループ作成"} />
         <FormInputText label="名前" field={fields.name} />
         <FormInputTextArea label="概要" field={fields.description} />
-        {isUpdate ? <FormHidden field={fields.id} /> : <FormHidden field={fields.roomId} />}
+        <FormHidden field={fields.roomId} />
+        {isUpdate && <FormHidden field={fields.id} />}
         <FormBottom formErrors={form.errors}>
           <FormSubmitCalcel
             cancelText={props.backText}
