@@ -29,3 +29,4 @@ digest-io = "0.1.0"
 hex = "0.4.3"
 image = "0.25"
 futures-util = "0.3"
+rustix = { version = "1", features = ["fs"] }

@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { useProgressBar } from "@/components/form/ProgressBar";
 import { getUploadErrorMessage, type PreparedUpload, runUploadSession } from "../utils/uploadSession";
 
+const MAX_UPLOAD_BYTES = 2 * 1024 ** 3;
+
 export function useUploadSession() {
   const [isUploading, setIsUploading] = useState(false);
   const [isQueued, setIsQueued] = useState(false);
@@ -12,8 +14,13 @@ export function useUploadSession() {
 
   useEffect(() => () => active.current?.abort(), []);
 
-  async function startUpload(prepare: () => Promise<PreparedUpload>) {
+  async function startUpload(files: readonly (File | undefined)[], prepare: () => Promise<PreparedUpload>) {
     if (active.current) return;
+    const totalBytes = files.reduce((total, file) => total + (file?.size ?? 0), 0);
+    if (totalBytes > MAX_UPLOAD_BYTES) {
+      setUploadError("送信するファイルの合計は2 GiB以下にしてください。");
+      return;
+    }
     const controller = new AbortController();
     active.current = controller;
     setIsUploading(true);

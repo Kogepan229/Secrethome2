@@ -5,19 +5,72 @@ use log::error;
 use sqlx::{Pool, Postgres};
 use std::{
     collections::HashSet,
+    io,
     path::PathBuf,
     time::{Duration, SystemTime},
 };
 use tokio::fs;
 
-pub(super) fn session_part_path(session_id: &str, part_id: &str) -> PathBuf {
+pub(super) fn session_root() -> PathBuf {
     CONFIG
         .tmp_dir
         .clone()
         .unwrap_or_else(|| CONFIG.data_dir.join("tmp"))
         .join("upload_sessions")
-        .join(session_id)
-        .join(part_id)
+}
+
+pub(super) fn session_part_path(session_id: &str, part_id: &str) -> PathBuf {
+    session_root().join(session_id).join(part_id)
+}
+
+pub(super) fn processing_media_bytes(media_type: &str, input_bytes: u64, video_bytes: u64) -> u64 {
+    // Allow for the generated WebP and HLS metadata. Until FFprobe runs, assume a
+    // new video needs both its original and an HLS copy.
+    const GENERATED_FILE_ALLOWANCE: u64 = 16 * 1024 * 1024;
+    if media_type == "image" || input_bytes > 0 {
+        input_bytes + video_bytes + video_bytes / 20 + GENERATED_FILE_ALLOWANCE
+    } else {
+        0
+    }
+}
+
+fn require_space(area: &str, free: u64, needed: u64) -> io::Result<()> {
+    if needed <= free {
+        return Ok(());
+    }
+    const MIB: u64 = 1024 * 1024;
+    Err(io::Error::new(
+        io::ErrorKind::StorageFull,
+        format!(
+            "サーバーの{area}の空き容量が不足しています（必要 {} MiB、空き {} MiB）。空き容量を確保してください。",
+            needed.div_ceil(MIB),
+            free / MIB,
+        ),
+    ))
+}
+
+pub(super) async fn check_disk_space(temporary: u64, media: u64) -> io::Result<()> {
+    if temporary == 0 && media == 0 {
+        return Ok(());
+    }
+    tokio::task::spawn_blocking(move || {
+        let temporary_fs = rustix::fs::statvfs(session_root())?;
+        let available = |fs: &rustix::fs::StatVfs| fs.f_bavail.saturating_mul(fs.f_frsize);
+        if media == 0 {
+            return require_space("一時領域", available(&temporary_fs), temporary);
+        }
+        let media_fs = rustix::fs::statvfs(CONFIG.data_dir.join("contents"))?;
+        if temporary_fs.f_fsid == media_fs.f_fsid {
+            return require_space(
+                "一時領域・保存先",
+                available(&temporary_fs).min(available(&media_fs)),
+                temporary + media,
+            );
+        }
+        require_space("一時領域", available(&temporary_fs), temporary)?;
+        require_space("保存先", available(&media_fs), media)
+    })
+    .await?
 }
 
 pub(super) async fn remove_storage_key(storage_key: &str) {

@@ -74,6 +74,7 @@ async function uploadPart(
   let lastError: Error | undefined;
   for (let attempt = 0; attempt < 3; attempt++) {
     signal.throwIfAborted();
+    let insufficientStorage = false;
     try {
       await new Promise<void>((resolve, reject) => {
         const request = new XMLHttpRequest();
@@ -97,6 +98,7 @@ async function uploadPart(
           } catch {
             // JSONでないエラー本文はステータスだけを表示する。
           }
+          insufficientStorage = request.status === 507;
           reject(new Error(message));
         };
         request.onerror = () => {
@@ -113,6 +115,7 @@ async function uploadPart(
     } catch (error) {
       signal.throwIfAborted();
       lastError = error instanceof Error ? error : new Error("partの送信に失敗しました");
+      if (insufficientStorage) throw lastError;
       onTransferred(0);
     }
   }

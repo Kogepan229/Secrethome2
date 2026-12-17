@@ -10,8 +10,8 @@ import { FormInputTextArea } from "@/components/form/FormInputTextArea";
 import { FormSubmitCalcel } from "@/components/form/FormSubmitCancel";
 import { MessageModal } from "@/components/MessageModal";
 import { getContentPageUrl, getThumbnailUrl } from "@/utils/urls";
-import { useUploadSession } from "../../common/hooks/useUploadSession";
 import { FormTag } from "../../common/components/FormTag";
+import { useUploadSession } from "../../common/hooks/useUploadSession";
 import type { TagGroupSchema, TagSchema } from "../../common/schema";
 import { describeFile, describeVideoFile, getVideoPartSources } from "../../common/utils/uploadSession";
 import { type UpdateVideoContentSchema, updateVideoContentInfoSchema, updateVideoContentSchema } from "../schema";
@@ -61,7 +61,7 @@ export function VideoUpdateForm(props: VideoUpdateFormProps) {
 
       const video = form.value.video instanceof File && form.value.video.size > 0 ? form.value.video : undefined;
       const thumbnail = form.value.thumbnail instanceof File && form.value.thumbnail.size > 0 ? form.value.thumbnail : undefined;
-      await startUpload(async () => {
+      await startUpload([video, thumbnail], async () => {
         const [source, thumbnailInfo] = await Promise.all([
           video ? describeVideoFile(video) : undefined,
           thumbnail ? describeFile(thumbnail) : undefined,

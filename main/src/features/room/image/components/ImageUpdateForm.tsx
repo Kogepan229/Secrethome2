@@ -10,8 +10,8 @@ import { FormInputTextArea } from "@/components/form/FormInputTextArea";
 import { FormSubmitCalcel } from "@/components/form/FormSubmitCancel";
 import { MessageModal } from "@/components/MessageModal";
 import { getContentPageUrl } from "@/utils/urls";
-import { useUploadSession } from "../../common/hooks/useUploadSession";
 import { FormTag } from "../../common/components/FormTag";
+import { useUploadSession } from "../../common/hooks/useUploadSession";
 import type { TagGroupSchema, TagSchema } from "../../common/schema";
 import { describeFile, getImagePartSources } from "../../common/utils/uploadSession";
 import { type UpdateImageContentSchema, updateImageContentInfoSchema, updateImageContentSchema } from "../schema";
@@ -43,7 +43,8 @@ export function ImageUpdateForm(props: ImageUpdateFormProps) {
       const info = await updateImageContentInfoSchema.safeParseAsync(form.value);
       if (!info.success || entries.length === 0) return;
 
-      await startUpload(async () => {
+      const newFiles = entries.flatMap((entry) => (entry.kind === "upload" ? [entry.file] : []));
+      await startUpload(newFiles, async () => {
         const manifest = [];
         const filesByClientId = new Map<string, File>();
         for (const entry of entries) {

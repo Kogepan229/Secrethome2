@@ -1,9 +1,11 @@
 use super::SessionFailure;
 use super::image::process_image_session;
 use super::repository::{clear_session_inputs, mark_failed};
-use super::storage::{cleanup_media_trash, cleanup_unreferenced_assets, remove_session_files};
+use super::storage::{
+    check_disk_space, cleanup_media_trash, cleanup_unreferenced_assets, processing_media_bytes,
+    remove_session_files, session_part_path, session_root,
+};
 use super::video::{process_video_session, update_processing};
-use crate::config::CONFIG;
 use anyhow::Result;
 use log::{error, info};
 use sqlx::{Pool, Postgres, Row};
@@ -18,7 +20,9 @@ pub(super) async fn process_session(
         "UPDATE upload_sessions
          SET state = 'processing', phase = '処理を開始', processing_progress = 1, updated_at = now()
          WHERE id = $1 AND state = 'queued'
-         RETURNING media_type::text AS media_type",
+         RETURNING media_type::text AS media_type, expected_bytes,
+             (SELECT COALESCE(SUM(p.expected_size), 0)::bigint FROM upload_parts p
+              WHERE p.session_id = upload_sessions.id AND p.kind = 'video_chunk') AS video_bytes",
     )
     .bind(session_id)
     .fetch_optional(pool)
@@ -27,8 +31,20 @@ pub(super) async fn process_session(
         return Ok(());
     };
     let media_type: String = row.get("media_type");
+    let input_bytes = row.get::<i64, _>("expected_bytes") as u64;
+    let video_bytes = row.get::<i64, _>("video_bytes") as u64;
+    check_disk_space(
+        video_bytes,
+        processing_media_bytes(&media_type, input_bytes, video_bytes),
+    )
+    .await?;
     match media_type.as_str() {
-        "video" => process_video_session(pool, session_id).await,
+        "video" => {
+            let result = process_video_session(pool, session_id).await;
+            // A retry can build this file again from the original parts.
+            let _ = fs::remove_file(session_part_path(session_id, "assembled-source")).await;
+            result
+        }
         "image" => {
             update_processing(pool, session_id, "画像を検証中", 10).await;
             process_image_session(pool, session_id)
@@ -45,11 +61,7 @@ pub(super) async fn process_session(
 pub async fn recover_interrupted_sessions(pool: &Pool<Postgres>) -> Result<()> {
     mark_interrupted_sessions(pool).await?;
     clear_finished_session_inputs(pool).await?;
-    let upload_root = CONFIG
-        .tmp_dir
-        .clone()
-        .unwrap_or_else(|| CONFIG.data_dir.join("tmp"))
-        .join("upload_sessions");
+    let upload_root = session_root();
     if upload_root.exists() {
         fs::remove_dir_all(&upload_root).await?;
     }

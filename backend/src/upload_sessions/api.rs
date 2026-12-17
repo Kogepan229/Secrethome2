@@ -1,5 +1,5 @@
 use super::repository::{clear_session_inputs, mark_failed};
-use super::storage::session_part_path;
+use super::storage::{check_disk_space, processing_media_bytes, session_part_path};
 use super::validation::{
     build_video_parts, normalize_description, validate_file, validate_part_bytes, validate_path_id,
     validate_request,
@@ -129,6 +129,17 @@ pub async fn create_upload_session_handler(
             "セッション全体のファイルサイズが2 GiBを超えています",
         ));
     }
+    let video_bytes = parts
+        .iter()
+        .filter(|part| part.kind == "video_chunk")
+        .map(|part| part.expected_size)
+        .sum();
+    check_disk_space(
+        expected_bytes + video_bytes,
+        processing_media_bytes(media_type, expected_bytes, video_bytes),
+    )
+    .await
+    .map_err(UploadApiError::storage)?;
 
     let session_id = create_id();
     let result_content_id = request.content_id.clone().unwrap_or_else(create_id);
@@ -323,6 +334,9 @@ pub async fn upload_session_part_handler(
     }
     let expected_size: i64 = row.get("expected_size");
     let expected_sha256: String = row.get("expected_sha256");
+    check_disk_space(expected_size as u64, 0)
+        .await
+        .map_err(UploadApiError::storage)?;
 
     let target_path = session_part_path(&session_id, &part_id);
     let parent = target_path
@@ -331,12 +345,12 @@ pub async fn upload_session_part_handler(
         .map_err(UploadApiError::internal)?;
     fs::create_dir_all(parent)
         .await
-        .map_err(UploadApiError::internal)?;
+        .map_err(UploadApiError::storage)?;
     let temporary_path = parent.join(format!("{}.{}.upload", part_id, create_id()));
     let received: Result<u64, UploadApiError> = async {
         let mut file = File::create(&temporary_path)
             .await
-            .map_err(UploadApiError::internal)?;
+            .map_err(UploadApiError::storage)?;
         let mut size = 0_u64;
         let mut hash = Sha256::new();
         while let Some(chunk) = payload.next().await {
@@ -351,9 +365,9 @@ pub async fn upload_session_part_handler(
             hash.update(&chunk);
             file.write_all(&chunk)
                 .await
-                .map_err(UploadApiError::internal)?;
+                .map_err(UploadApiError::storage)?;
         }
-        file.flush().await.map_err(UploadApiError::internal)?;
+        file.flush().await.map_err(UploadApiError::storage)?;
         validate_part_bytes(
             size,
             expected_size as u64,
@@ -390,7 +404,7 @@ pub async fn upload_session_part_handler(
         }
         fs::rename(&temporary_path, &target_path)
             .await
-            .map_err(UploadApiError::internal)?;
+            .map_err(UploadApiError::storage)?;
         record_stored_part(&mut tx, &session_id, &part_id, size as i64)
             .await
             .map_err(UploadApiError::internal)?;
@@ -585,7 +599,16 @@ pub async fn retry_upload_session_handler(
         .parent()
         .expect("session part path")
         .to_path_buf();
-    if fs::metadata(&session_dir).await.is_err() {
+    if fs::metadata(&session_dir).await.is_err()
+        && sqlx::query_scalar::<_, bool>(
+            "SELECT expected_bytes > 0 FROM upload_sessions WHERE id = $1",
+        )
+        .bind(&session_id)
+        .fetch_optional(pool.as_ref())
+        .await
+        .map_err(UploadApiError::internal)?
+            == Some(true)
+    {
         return Err(UploadApiError::conflict(
             "retry_source_missing",
             "再試行に必要な一時ファイルがありません。最初からアップロードしてください",

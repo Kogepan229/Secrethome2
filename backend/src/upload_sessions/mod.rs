@@ -71,6 +71,24 @@ impl UploadApiError {
             message: "不明なエラーが発生しました".to_string(),
         }
     }
+
+    fn storage(error: std::io::Error) -> Self {
+        if error.kind() != std::io::ErrorKind::StorageFull {
+            return Self::internal(error);
+        }
+        Self {
+            status: StatusCode::INSUFFICIENT_STORAGE,
+            code: "insufficient_storage".to_string(),
+            message: storage_error_message(&error),
+        }
+    }
+}
+
+fn storage_error_message(error: &std::io::Error) -> String {
+    if error.raw_os_error().is_some() {
+        return "サーバーの空き容量が不足しています。空き容量を確保してください。".to_string();
+    }
+    error.to_string()
 }
 
 impl Display for UploadApiError {
@@ -242,12 +260,20 @@ impl SessionFailure {
 
 impl From<anyhow::Error> for SessionFailure {
     fn from(value: anyhow::Error) -> Self {
+        if let Some(error) = value.downcast_ref::<std::io::Error>()
+            && error.kind() == std::io::ErrorKind::StorageFull
+        {
+            return Self::retryable("insufficient_storage", storage_error_message(error));
+        }
         Self::new("processing_failed", value.to_string())
     }
 }
 
 impl From<std::io::Error> for SessionFailure {
     fn from(value: std::io::Error) -> Self {
+        if value.kind() == std::io::ErrorKind::StorageFull {
+            return Self::retryable("insufficient_storage", storage_error_message(&value));
+        }
         Self::new("io_error", value.to_string())
     }
 }

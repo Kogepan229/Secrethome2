@@ -11,8 +11,8 @@ import { FormInputText } from "@/components/form/FormInputText";
 import { FormInputTextArea } from "@/components/form/FormInputTextArea";
 import { FormSubmitCalcel } from "@/components/form/FormSubmitCancel";
 import { MessageModal } from "@/components/MessageModal";
-import { useUploadSession } from "../../common/hooks/useUploadSession";
 import { FormTag } from "../../common/components/FormTag";
+import { useUploadSession } from "../../common/hooks/useUploadSession";
 import type { TagGroupSchema, TagSchema } from "../../common/schema";
 import { describeFile, getImagePartSources } from "../../common/utils/uploadSession";
 import { uploadImageContentSchema } from "../schema";
@@ -45,7 +45,7 @@ export function ImageUploadForm(props: ImageUploadFormProps) {
       const files = info.data.images;
       const entries = files.map((file) => ({ clientId: createId(), file }));
       const filesByClientId = new Map(entries.map((entry) => [entry.clientId, entry.file]));
-      await startUpload(async () => {
+      await startUpload(files, async () => {
         const manifest = [];
         for (const entry of entries) {
           manifest.push({ kind: "upload" as const, clientId: entry.clientId, file: await describeFile(entry.file) });

@@ -1,5 +1,6 @@
 use super::api::*;
 use super::repository::*;
+use super::storage::processing_media_bytes;
 use super::validation::*;
 use super::video::video_container_matches;
 use super::worker::*;
@@ -68,6 +69,19 @@ fn video_chunk_count_uses_two_mebibyte_parts() {
     assert_eq!(parts.len(), 2);
     assert_eq!(parts[0].expected_size, VIDEO_CHUNK_SIZE);
     assert_eq!(parts[1].expected_size, 1);
+}
+
+#[test]
+fn disk_estimate_includes_generated_media_even_for_existing_images() {
+    let mib = 1024 * 1024;
+    assert_eq!(processing_media_bytes("image", 0, 0), 16 * mib);
+    assert_eq!(processing_media_bytes("video", 0, 0), 0);
+    let video_bytes = 100 * mib;
+    let input_bytes = video_bytes + mib;
+    assert_eq!(
+        processing_media_bytes("video", input_bytes, video_bytes),
+        222 * mib,
+    );
 }
 
 #[test]

@@ -9,8 +9,8 @@ import { FormInputText } from "@/components/form/FormInputText";
 import { FormInputTextArea } from "@/components/form/FormInputTextArea";
 import { FormSubmitCalcel } from "@/components/form/FormSubmitCancel";
 import { MessageModal } from "@/components/MessageModal";
-import { useUploadSession } from "../../common/hooks/useUploadSession";
 import { FormTag } from "../../common/components/FormTag";
+import { useUploadSession } from "../../common/hooks/useUploadSession";
 import type { TagGroupSchema, TagSchema } from "../../common/schema";
 import { describeFile, describeVideoFile, getVideoPartSources } from "../../common/utils/uploadSession";
 import { uploadVideoContentInfoSchema, uploadVideoContentSchema } from "../schema";
@@ -42,7 +42,7 @@ export function VideoUploadForm(props: VideoUploadFormProps) {
 
       const video = form.value.video;
       const thumbnailFile = form.value.thumbnail;
-      await startUpload(async () => {
+      await startUpload([video, thumbnailFile], async () => {
         const [source, thumbnail] = await Promise.all([describeVideoFile(video), describeFile(thumbnailFile)]);
         return {
           request: {
