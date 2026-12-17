@@ -16,6 +16,10 @@
   --h-header: 48px;
 }
 
+html:has(#room-navigation-menu[open]) {
+  overflow: hidden;
+}
+
 @utility h-header {
   height: var(--h-header);
 }

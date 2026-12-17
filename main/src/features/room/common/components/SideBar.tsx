@@ -1,7 +1,7 @@
 import { and, count, desc, eq } from "drizzle-orm";
 import { db } from "@/db/db";
 import { contentsTable, contentTagsTable, tagGroupsTable, tagsTable } from "@/db/schema";
-import { SideBarPanel } from "./SideBarPanel";
+import { RoomMenu } from "./RoomMenu";
 import { type SideBarTag, SideBarTagList } from "./SideBarTagList";
 
 export async function SideBar({ roomId }: { roomId: string }) {
@@ -25,8 +25,6 @@ export async function SideBar({ roomId }: { roomId: string }) {
     .groupBy(tagGroupsTable.id, tagsTable.id)
     .orderBy(tagGroupsTable.order, desc(tagCount), tagsTable.name, tagsTable.id);
 
-  if (rows.length === 0) return null;
-
   const groups = new Map<string, { name: string; tags: SideBarTag[] }>();
   for (const { groupId, groupName, ...tag } of rows) {
     const group = groups.get(groupId);
@@ -37,11 +35,21 @@ export async function SideBar({ roomId }: { roomId: string }) {
     }
   }
 
+  const tagLists = Array.from(groups, ([id, group]) => (
+    <SideBarTagList key={id} roomId={roomId} groupName={group.name} tags={group.tags} />
+  ));
+
   return (
-    <SideBarPanel>
-      {Array.from(groups, ([id, group]) => (
-        <SideBarTagList key={id} roomId={roomId} groupName={group.name} tags={group.tags} />
-      ))}
-    </SideBarPanel>
+    <>
+      {tagLists.length > 0 && (
+        <nav aria-label="タグ一覧" className="hidden w-50 shrink-0 md:block">
+          <div className="h-10 bg-primary text-center leading-10 text-white-primary">タグ一覧</div>
+          <div className="border-r border-b border-border-gray">{tagLists}</div>
+        </nav>
+      )}
+      <RoomMenu roomId={roomId}>
+        {tagLists.length > 0 ? tagLists : <p className="px-4 py-3 text-sm text-disabled-gray">タグはありません</p>}
+      </RoomMenu>
+    </>
   );
 }
