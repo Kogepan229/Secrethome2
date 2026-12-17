@@ -80,17 +80,18 @@ pub(super) async fn remove_storage_key(storage_key: &str) {
     } else {
         path
     };
-    if let Err(error) = if target.is_dir() {
+    let result = if target.is_dir() {
         fs::remove_dir_all(&target).await
     } else {
         fs::remove_file(&target).await
-    } {
-        if error.kind() != std::io::ErrorKind::NotFound {
-            error!(
-                "Could not remove media path [{}]: {error}",
-                target.display()
-            );
-        }
+    };
+    if let Err(error) = result
+        && error.kind() != std::io::ErrorKind::NotFound
+    {
+        error!(
+            "Could not remove media path [{}]: {error}",
+            target.display()
+        );
     }
 }
 

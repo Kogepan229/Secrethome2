@@ -9,7 +9,11 @@ use anyhow::{Context, Result, bail};
 use cuid2::create_id;
 use image::{ImageFormat, ImageReader};
 use sqlx::{Pool, Postgres, Row};
-use std::{collections::HashSet, io::BufReader, path::PathBuf};
+use std::{
+    collections::HashSet,
+    io::BufReader,
+    path::{Path, PathBuf},
+};
 use tokio::fs;
 
 pub(super) fn image_format_info(format: ImageFormat) -> Option<(&'static str, &'static str)> {
@@ -73,13 +77,13 @@ pub(super) async fn prepare_image_asset(
     result
 }
 
-pub(super) async fn prepare_thumbnail(source: &PathBuf) -> Result<PreparedAsset> {
+pub(super) async fn prepare_thumbnail(source: &Path) -> Result<PreparedAsset> {
     let asset_id = create_id();
     let storage_key = format!("thumbnail/{asset_id}.webp");
     let final_path = CONFIG.data_dir.join("contents").join(&storage_key);
     let result: Result<PreparedAsset> = async {
         fs::create_dir_all(final_path.parent().context("thumbnail parent")?).await?;
-        let source = source.clone();
+        let source = source.to_path_buf();
         let destination = final_path.clone();
         tokio::task::spawn_blocking(move || -> Result<()> {
             ImageReader::open(source)?
