@@ -12,7 +12,6 @@ import { FormSubmitCalcel } from "@/components/form/FormSubmitCancel";
 import { MessageModal } from "@/components/MessageModal";
 import { createRoomAction, updateRoomAction } from "../actions";
 import { createRoomSchema, type UpdateRoomSchema, updateRoomSchema } from "../schema";
-import { FormCustomDescriptions } from "./FormCustomDescriptions";
 
 export type RoomFormProps = {
   initialValue?: UpdateRoomSchema;
@@ -53,7 +52,6 @@ export function RoomForm(props: RoomFormProps) {
             { text: "画像", value: "image" },
           ]}
         />
-        <FormCustomDescriptions form={form} field={fields.customDescriptionList} />
         <FormInputText label="Access Key" field={fields.accessKey} />
         <FormBottom formErrors={form.errors}>
           <FormSubmitCalcel
