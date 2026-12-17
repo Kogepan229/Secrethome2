@@ -5,6 +5,7 @@ import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
 module.exports = (phase: string) => {
   const nextConfig: NextConfig = {
     experimental: {
+      agentFeedback: true,
       agentUpgrade: "latest",
     },
     images: {
