@@ -4,6 +4,9 @@ import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
 
 module.exports = (phase: string) => {
   const nextConfig: NextConfig = {
+    experimental: {
+      agentUpgrade: "latest",
+    },
     images: {
       remotePatterns: [new URL("http://localhost:20080/**")],
       dangerouslyAllowLocalIP: phase === PHASE_DEVELOPMENT_SERVER,
