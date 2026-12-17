@@ -1,5 +1,4 @@
 use actix_cors::Cors;
-use actix_multipart::form::tempfile::TempFileConfig;
 use actix_web::{
     App, HttpResponse, HttpServer, Responder, get,
     middleware::{Logger, from_fn},
@@ -42,11 +41,6 @@ async fn main() -> std::io::Result<()> {
     let allowed_origin = CONFIG.allowed_origin.clone();
 
     HttpServer::new(move || {
-        let mut temp_file_config = TempFileConfig::default();
-        if let Some(tmp_dir) = &CONFIG.tmp_dir {
-            temp_file_config = temp_file_config.directory(tmp_dir);
-        }
-
         let cors = match allowed_origin.as_deref() {
             Some(origin) => Cors::default()
                 .allowed_origin(origin)
@@ -59,7 +53,6 @@ async fn main() -> std::io::Result<()> {
             .wrap(cors)
             .wrap(Logger::new("[%r] Status: %s"))
             .wrap(from_fn(log_internal_error))
-            .app_data(temp_file_config)
             .app_data(web::Data::new(db_pool.clone()))
             .service(create_upload_session_handler)
             .service(upload_session_part_handler)
