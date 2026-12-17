@@ -62,7 +62,7 @@ jobs:
         run: pnpm run build
 
       - name: Setup rust-toolchain
-        uses: dtolnay/rust-toolchain@1.94.0
+        uses: dtolnay/rust-toolchain@1.100.1
         with:
           components: rustfmt
 
