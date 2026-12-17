@@ -3,7 +3,7 @@ use super::image::process_image_session;
 use super::repository::{clear_session_inputs, mark_failed};
 use super::storage::{
     check_disk_space, cleanup_media_trash, cleanup_unreferenced_assets, processing_media_bytes,
-    remove_session_files, session_part_path, session_root,
+    remove_session_files, session_root,
 };
 use super::video::{process_video_session, update_processing};
 use anyhow::Result;
@@ -33,18 +33,15 @@ pub(super) async fn process_session(
     let media_type: String = row.get("media_type");
     let input_bytes = row.get::<i64, _>("expected_bytes") as u64;
     let video_bytes = row.get::<i64, _>("video_bytes") as u64;
+    // The uploaded parts are already on disk and processing writes only to the
+    // media store, so no further temporary space is needed.
     check_disk_space(
-        video_bytes,
+        0,
         processing_media_bytes(&media_type, input_bytes, video_bytes),
     )
     .await?;
     match media_type.as_str() {
-        "video" => {
-            let result = process_video_session(pool, session_id).await;
-            // A retry can build this file again from the original parts.
-            let _ = fs::remove_file(session_part_path(session_id, "assembled-source")).await;
-            result
-        }
+        "video" => process_video_session(pool, session_id).await,
         "image" => {
             update_processing(pool, session_id, "画像を検証中", 10).await;
             process_image_session(pool, session_id)

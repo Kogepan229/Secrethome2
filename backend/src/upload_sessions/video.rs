@@ -2,20 +2,27 @@ use super::image::prepare_video_thumbnail;
 use super::repository::{apply_content_and_tags, complete_session, insert_asset};
 use super::storage::{remove_storage_key, session_part_path, trash_storage_key};
 use super::{PreparedAsset, SessionFailure};
-use crate::{config::CONFIG, filehash::hash_file};
-use anyhow::{Context, Result, bail};
+use crate::{config::CONFIG, filehash::copy_files_hashed};
+use anyhow::{Context, Result, anyhow, bail};
 use cuid2::create_id;
 use sqlx::{Pool, Postgres, Row};
 use std::{path::PathBuf, process::Stdio};
 use tokio::{
-    fs::{self, File},
-    io::{AsyncBufReadExt, AsyncWriteExt, BufReader as AsyncBufReader},
+    fs,
+    io::{AsyncBufReadExt, BufReader as AsyncBufReader},
 };
 
-pub(super) async fn combine_video_parts(
+pub(super) struct VideoSource {
+    part_paths: Vec<PathBuf>,
+    original_name: String,
+    mime_type: String,
+    expected_sha256: String,
+}
+
+pub(super) async fn load_video_source(
     pool: &Pool<Postgres>,
     session_id: &str,
-) -> Result<Option<(PathBuf, String, String, i64, String)>> {
+) -> Result<Option<VideoSource>> {
     let rows = sqlx::query(
         "SELECT p.id, p.\"index\", p.original_name, p.mime_type, s.expected_source_sha256
          FROM upload_parts p
@@ -26,35 +33,20 @@ pub(super) async fn combine_video_parts(
     .bind(session_id)
     .fetch_all(pool)
     .await?;
-    if rows.is_empty() {
+    let Some(first) = rows.first() else {
         return Ok(None);
-    }
-    let original_name: String = rows[0].get("original_name");
-    let mime_type: String = rows[0].get("mime_type");
-    let expected_sha256: String = rows[0]
-        .get::<Option<String>, _>("expected_source_sha256")
-        .context("Missing video SHA-256")?;
-    let output_path = session_part_path(session_id, "assembled-source");
-    let mut output = File::create(&output_path).await?;
-    for row in rows {
-        let part_id: String = row.get("id");
-        let mut input = File::open(session_part_path(session_id, &part_id)).await?;
-        tokio::io::copy(&mut input, &mut output).await?;
-    }
-    output.flush().await?;
-    drop(output);
-    let actual_sha256 = hash_file(output_path.clone()).await?;
-    if actual_sha256 != expected_sha256 {
-        bail!("Video SHA-256 mismatch");
-    }
-    let size = fs::metadata(&output_path).await?.len() as i64;
-    Ok(Some((
-        output_path,
-        original_name,
-        mime_type,
-        size,
-        actual_sha256,
-    )))
+    };
+    Ok(Some(VideoSource {
+        original_name: first.get("original_name"),
+        mime_type: first.get("mime_type"),
+        expected_sha256: first
+            .get::<Option<String>, _>("expected_source_sha256")
+            .context("Missing video SHA-256")?,
+        part_paths: rows
+            .iter()
+            .map(|row| session_part_path(session_id, &row.get::<String, _>("id")))
+            .collect(),
+    }))
 }
 
 pub(super) async fn probe_video(
@@ -141,36 +133,42 @@ pub(super) async fn prepare_video_asset(
     pool: &Pool<Postgres>,
     session_id: &str,
 ) -> Result<Option<(PreparedAsset, &'static str)>, SessionFailure> {
-    let Some((source, original_name, mime_type, byte_size, sha256)) =
-        combine_video_parts(pool, session_id).await?
+    let Some(VideoSource {
+        part_paths,
+        original_name,
+        mime_type,
+        expected_sha256,
+    }) = load_video_source(pool, session_id).await?
     else {
         return Ok(None);
     };
-    update_processing(pool, session_id, "動画を解析中", 10).await;
-    let (video_codec, audio_codec, format_name, duration) = probe_video(&source).await?;
-    if !video_container_matches(&mime_type, &format_name) {
-        return Err(SessionFailure::new(
-            "video_container_mismatch",
-            "動画のMIME typeと実際のコンテナ形式が一致しません",
-        ));
-    }
-    let hls_compatible = video_codec == "h264"
-        && audio_codec
-            .as_ref()
-            .is_none_or(|audio_codec| audio_codec == "aac");
     let asset_id = create_id();
     let extension = video_extension(&mime_type)?;
     let storage_key = format!("video/{asset_id}/source.{extension}");
     let final_path = CONFIG.data_dir.join("contents").join(&storage_key);
     let result: Result<Option<(PreparedAsset, &'static str)>, SessionFailure> = async {
+        update_processing(pool, session_id, "動画を保存中", 5).await;
         fs::create_dir_all(final_path.parent().context("video asset parent")?).await?;
-        fs::copy(&source, &final_path).await?;
-        if hash_file(final_path.clone()).await? != sha256 {
+        // Join the uploaded chunks straight into the stored source while hashing them,
+        // so the video is written once and never read back only to be checked.
+        let (sha256, byte_size) = copy_files_hashed(part_paths, final_path.clone()).await?;
+        if sha256 != expected_sha256 {
+            return Err(anyhow!("Video SHA-256 mismatch").into());
+        }
+        let byte_size = byte_size as i64;
+
+        update_processing(pool, session_id, "動画を解析中", 10).await;
+        let (video_codec, audio_codec, format_name, duration) = probe_video(&final_path).await?;
+        if !video_container_matches(&mime_type, &format_name) {
             return Err(SessionFailure::new(
-                "stored_video_hash_mismatch",
-                "保存した元動画のSHA-256が一致しません",
+                "video_container_mismatch",
+                "動画のMIME typeと実際のコンテナ形式が一致しません",
             ));
         }
+        let hls_compatible = video_codec == "h264"
+            && audio_codec
+                .as_ref()
+                .is_none_or(|audio_codec| audio_codec == "aac");
 
         let playback_mode = if hls_compatible {
             update_processing(pool, session_id, "無劣化HLSを生成中", 35).await;

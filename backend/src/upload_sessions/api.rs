@@ -135,7 +135,7 @@ pub async fn create_upload_session_handler(
         .map(|part| part.expected_size)
         .sum();
     check_disk_space(
-        expected_bytes + video_bytes,
+        expected_bytes,
         processing_media_bytes(media_type, expected_bytes, video_bytes),
     )
     .await

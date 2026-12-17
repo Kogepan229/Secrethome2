@@ -1,7 +1,10 @@
 use super::PreparedAsset;
 use super::repository::{apply_content_and_tags, complete_session, insert_asset};
 use super::storage::{remove_storage_key, session_part_path, trash_storage_key};
-use crate::{config::CONFIG, filehash::hash_file};
+use crate::{
+    config::CONFIG,
+    filehash::{copy_files_hashed, hash_file},
+};
 use anyhow::{Context, Result, bail};
 use cuid2::create_id;
 use image::{ImageFormat, ImageReader};
@@ -50,15 +53,14 @@ pub(super) async fn prepare_image_asset(
     let final_path = CONFIG.data_dir.join("contents").join(&storage_key);
     let result: Result<PreparedAsset> = async {
         fs::create_dir_all(final_path.parent().context("image asset parent")?).await?;
-        fs::copy(&source_path, &final_path).await?;
-        let metadata = fs::metadata(&final_path).await?;
-        let sha256 = hash_file(final_path.clone()).await?;
+        let (sha256, byte_size) =
+            copy_files_hashed(vec![source_path.clone()], final_path.clone()).await?;
         Ok(PreparedAsset {
             id: asset_id,
             kind: "image",
             original_name: original_name.to_string(),
             mime_type: detected_mime.to_string(),
-            byte_size: metadata.len() as i64,
+            byte_size: byte_size as i64,
             sha256,
             storage_key: storage_key.clone(),
             path: final_path.clone(),
