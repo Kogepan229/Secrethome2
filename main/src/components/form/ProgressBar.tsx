@@ -14,9 +14,9 @@ export const useProgressBar = (enabled: boolean) => {
   const progressBar = useMemo(
     () =>
       enabled ? (
-        <div ref={scrollRef}>
-          <span>{progress}%</span>
-          <progress value={progress} max="100" />
+        <div ref={scrollRef} className="mb-3 flex items-center gap-3">
+          <progress value={progress} max="100" className="grow" />
+          <span className="w-10 text-right text-xs tabular-nums text-disabled-gray">{progress}%</span>
         </div>
       ) : null,
     [enabled, progress],

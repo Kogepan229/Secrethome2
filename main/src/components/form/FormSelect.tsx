@@ -1,7 +1,7 @@
 "use client";
 import { type FieldMetadata, getSelectProps } from "@conform-to/react";
 import { ErrorMessage } from "./FormErrorMessage";
-import { formStyles } from "./formStyles";
+import { formControlClass, formStyles } from "./formStyles";
 
 type Props = {
   label: string;
@@ -27,7 +27,7 @@ export function FormSelect(props: Props) {
           {...getSelectProps(props.field)}
           key={props.field.key}
           disabled={props.disabled}
-          className="w-full outline-none border border-border-dark-gray rounded-sm font-normal focus:border-border-primary focus:shadow-sm"
+          className={`${formControlClass} h-10 cursor-pointer`}
         >
           {options}
         </select>

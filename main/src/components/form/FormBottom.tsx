@@ -4,7 +4,7 @@ import { ErrorMessage } from "./FormErrorMessage";
 
 export function FormBottom({ formErrors, children }: { formErrors?: string | string[]; children: ReactNode }) {
   return (
-    <div className="border-t border-t-border-dark-gray mt-8 pt-1">
+    <div className="mt-8 border-t border-t-border-light-gray pt-4">
       <ErrorMessage message={formErrors} />
       {children}
     </div>

@@ -32,7 +32,7 @@ function TagList({
   const tags = filterAvailableTags(data, selectedTagList).map((tag) => {
     return (
       <div
-        className="w-full h-8 px-2 leading-8 cursor-pointer hover:bg-hover-gray"
+        className="mx-1 h-9 cursor-pointer rounded-md px-2.5 text-sm leading-9 transition-colors hover:bg-hover-gray active:bg-active-gray"
         onClick={() => selectCallback((current) => [...current, tag])}
         key={tag.id}
       >
@@ -42,7 +42,7 @@ function TagList({
   });
 
   return (
-    <div className=" overflow-y-auto">
+    <div className="min-h-0 grow overflow-y-auto py-1">
       <div>{tags}</div>
     </div>
   );
@@ -204,26 +204,23 @@ export function TagModal({
   return (
     <div
       ref={modalRef}
-      className="flex flex-col fixed w-75 h-100 bg-white border-2 border-border-primary shadow-md z-100 select-none"
+      className="fixed z-100 flex h-100 w-75 flex-col overflow-hidden rounded-xl border border-border-primary bg-white shadow-2xl shadow-black/20 select-none"
       style={{
         left: `${position.x}px`,
         top: `${position.y}px`,
         cursor: isDragging ? "grabbing" : "default",
       }}
     >
-      <div
-        className="flex w-full h-9 border-b-2 bg-border-primary border-b-border-primary cursor-grab active:cursor-grabbing"
-        onMouseDown={handleMouseDown}
-      >
-        <div className="grow pl-2 text-white-primary leading-9 font-bold">タグ一覧</div>
-        <div className="flex items-center justify-center w-9 h-9 cursor-pointer" onClick={closeCallback}>
+      <div className="flex h-10 w-full shrink-0 cursor-grab bg-border-primary active:cursor-grabbing" onMouseDown={handleMouseDown}>
+        <div className="grow pl-3 font-bold leading-10 tracking-wide text-white-primary">タグ一覧</div>
+        <div className="flex size-10 cursor-pointer items-center justify-center transition-colors hover:bg-primary" onClick={closeCallback}>
           <CrossIcon width={12} height={12} style={{ fill: "white" }} />
         </div>
       </div>
-      <div className="flex px-2 py-1 border-b border-b-border-primary gap-2">
-        <div className="">グループ</div>
+      <div className="flex shrink-0 items-center gap-2 border-b border-b-border-light-gray px-3 py-2">
+        <div className="shrink-0 text-sm font-bold text-primary">グループ</div>
         <select
-          className="grow bg-gray-200 rounded-md outline-none cursor-pointer"
+          className="h-8 min-w-0 grow cursor-pointer rounded-md border border-border-gray bg-white px-2 text-sm outline-none transition-colors hover:border-border-dark-gray focus:border-border-primary"
           value={selectedGroup}
           onChange={(e) => setSelectedGroup(e.currentTarget.value)}
         >

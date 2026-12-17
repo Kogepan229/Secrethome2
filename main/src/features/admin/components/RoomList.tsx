@@ -9,21 +9,19 @@ export async function RoomList() {
   const rooms = await db.select().from(roomsTable).orderBy(roomsTable.createdAt);
   const roomList = rooms.map((room) => {
     return (
-      <div key={room.id} className="[div+&]:border-t [div+&]:border-border-light-gray">
-        <Link href={`/admin/${room.id}/update`}>
-          <div className="p-4 hover:bg-hover-gray">
-            <span className="font-bold">{room.name}</span>
-            <div className="grid gap-x-2 mt-2 grid-cols-1 sm:grid-cols-[auto_1fr]">
-              <span className="font-bold">タイプ</span>
-              <span>{room.roomType}</span>
-              <span className="font-bold">Access Key</span>
-              <span>{room.accessKey}</span>
-            </div>
-          </div>
+      <li key={room.id} className="[&+&]:border-t [&+&]:border-border-light-gray">
+        <Link href={`/admin/${room.id}/update`} className="block px-5 py-4 transition-colors hover:bg-hover-gray active:bg-active-gray">
+          <span className="font-bold text-black-primary">{room.name}</span>
+          <dl className="mt-2 grid grid-cols-1 gap-x-4 gap-y-0.5 text-sm sm:grid-cols-[auto_1fr]">
+            <dt className="font-bold text-disabled-gray">タイプ</dt>
+            <dd>{room.roomType}</dd>
+            <dt className="font-bold text-disabled-gray">Access Key</dt>
+            <dd className="break-all">{room.accessKey}</dd>
+          </dl>
         </Link>
-      </div>
+      </li>
     );
   });
 
-  return <div className="mb-12 border rounded-sm border-border-light-gray">{roomList}</div>;
+  return <ul className="mb-12 overflow-hidden rounded-lg border border-border-light-gray bg-white shadow-sm">{roomList}</ul>;
 }

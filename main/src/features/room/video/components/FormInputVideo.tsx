@@ -3,7 +3,7 @@ import { type FieldMetadata, getInputProps } from "@conform-to/react";
 import { type ChangeEvent, useEffect, useRef, useState } from "react";
 import { BasicButton } from "@/components/BasicButton";
 import { ErrorMessage } from "@/components/form/FormErrorMessage";
-import { formStyles } from "@/components/form/formStyles";
+import { fileInputClass, formStyles } from "@/components/form/formStyles";
 import { VideoPlayer } from "./VideoPlayer";
 
 type FormInputVideoProps = {
@@ -78,11 +78,11 @@ export function FormInputVideo({
         <input
           {...getInputProps(videoField, { type: "file" })}
           accept="video/mp4,video/quicktime,video/webm"
-          className="block w-full mt-1 file:h-8 cursor-pointer file:rounded-lg file:p-1.5 file:leading-4 file:bg-white file:border file:border-border-primary file:text-black hover:file:bg-hover-gray active:file:bg-active-gray file:cursor-pointer"
+          className={fileInputClass}
           onChange={handleOnChangeVideo}
         />
         <ErrorMessage message={videoField.errors} />
-        <div className="mt-1">
+        <div className="mt-2 overflow-hidden rounded-lg">
           <VideoPlayer
             src={selectedVideoUrl ?? initialVideoUrl}
             playbackMode={selectedVideoUrl ? "direct" : initialVideoMode}
@@ -97,15 +97,17 @@ export function FormInputVideo({
         <input
           {...getInputProps(thumbnailField, { type: "file" })}
           accept="image/jpeg,image/png,image/webp,image/gif"
-          className="block w-full mt-1 file:h-8 cursor-pointer file:rounded-lg file:p-1.5 file:leading-4 file:bg-white file:border file:border-border-primary file:text-black hover:file:bg-hover-gray active:file:bg-active-gray file:cursor-pointer"
+          className={fileInputClass}
           onChange={handleOnChangeThumbnail}
           ref={inputThumbnailRef}
         />
-        <BasicButton onClick={loadThumbnailFromVideo} className="h-8 mt-1 p-1.5 leading-4">
+        <BasicButton onClick={loadThumbnailFromVideo} className="mt-2">
           動画からセーブ
         </BasicButton>
         <ErrorMessage message={thumbnailField.errors} />
-        {thumbnailSrc ? <img src={thumbnailSrc} alt="thumbnail" className="w-full mt-1" /> : null}
+        {thumbnailSrc ? (
+          <img src={thumbnailSrc} alt="thumbnail" className="mt-2 w-full rounded-lg border border-border-light-gray" />
+        ) : null}
       </div>
     </>
   );

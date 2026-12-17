@@ -36,25 +36,34 @@ export function TagManagerTagItem({ tag }: { tag: TagWithCountSchema }) {
 
   const deleteButton =
     tag.count === 0 ? (
-      <BasicButton className="hidden w-6 h-6 m-1 rounded-sm p-[3px] border-red-600" onClick={handleDelete}>
+      <BasicButton
+        color="whiteRed"
+        aria-label={`${tag.name}を削除`}
+        className="invisible size-7 shrink-0 rounded-md p-1 group-hover:visible group-focus-within:visible"
+        onClick={handleDelete}
+      >
         <TrashIcon width={16} height={16} />
       </BasicButton>
     ) : (
-      <BasicButton onClick={openEditModal} className="hidden w-6 h-6 m-1 rounded-sm p-[3px]">
+      <BasicButton
+        onClick={openEditModal}
+        aria-label={`${tag.name}を編集`}
+        className="invisible size-7 shrink-0 rounded-md p-1 group-hover:visible group-focus-within:visible"
+      >
         <EditIcon width={16} height={16} />
       </BasicButton>
     );
 
   return (
     <>
-      <div className="flex w-full h-8 hover:bg-hover-gray hover:[&>button]:block">
-        <div className="grow ml-2.5 leading-8">{tag.name}</div>
+      <div className="group mx-1 flex min-h-10 items-center gap-2 rounded-md px-3 transition-colors hover:bg-hover-gray">
+        <div className="min-w-0 grow wrap-break-word">{tag.name}</div>
         {deleteButton}
-        <div className="w-7.5 m-1.5 border rounded-sm border-border-primary text-primary text-center leading-4 text-sm">{tag.count}</div>
+        <div className="w-7.5 shrink-0 rounded-sm border border-border-primary text-center text-sm leading-4 text-primary">{tag.count}</div>
       </div>
       <Modal ref={modalRef}>
-        <div className="p-8">
-          <h1 className="mb-5 text-2xl font-bold text-black-primary">タグ編集</h1>
+        <div className="p-7">
+          <h1 className="text-xl font-bold text-black-primary">タグ編集</h1>
           <TagEditForm initialTag={tag} onClose={closeEditModal} />
         </div>
       </Modal>

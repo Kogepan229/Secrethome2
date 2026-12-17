@@ -43,8 +43,8 @@ export async function SideBar({ roomId }: { roomId: string }) {
     <>
       {tagLists.length > 0 && (
         <nav aria-label="タグ一覧" className="hidden w-50 shrink-0 md:block">
-          <div className="h-10 bg-primary text-center leading-10 text-white-primary">タグ一覧</div>
-          <div className="border-r border-b border-border-gray">{tagLists}</div>
+          <div className="h-10 bg-primary text-center font-bold leading-10 tracking-wide text-white-primary">タグ一覧</div>
+          <div className="border-r border-b border-border-light-gray py-1">{tagLists}</div>
         </nav>
       )}
       <RoomMenu roomId={roomId}>

@@ -48,11 +48,11 @@ export function TagEditForm({ initialTag, onClose }: { initialTag: EditTagSchema
       <FormInputText label="タグ名" field={fields.name} />
       <div className="mt-1">
         <ErrorMessage message={form.errors} />
-        <div className="flex justify-end gap-2 mt-4">
-          <BasicButton type="button" onClick={onClose} className="w-16">
+        <div className="mt-6 flex justify-end gap-2">
+          <BasicButton type="button" onClick={onClose} className="min-w-20">
             閉じる
           </BasicButton>
-          <BasicButton type="submit" disabled={!editTagSchema.safeParse(form.value).success} className="w-16">
+          <BasicButton type="submit" disabled={!editTagSchema.safeParse(form.value).success} className="min-w-20">
             更新
           </BasicButton>
         </div>

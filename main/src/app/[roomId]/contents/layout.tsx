@@ -13,7 +13,7 @@ export default async function RootLayout({
   return (
     <div>
       <div className="hidden h-15 w-50 items-center px-2.5 md:flex">
-        <Link href={`/${roomId}/manager`} className={buttonStyle({ color: "primary", class: "w-full rounded-sm text-center" })}>
+        <Link href={`/${roomId}/manager`} className={buttonStyle({ color: "primary", class: "w-full" })}>
           管理
         </Link>
       </div>

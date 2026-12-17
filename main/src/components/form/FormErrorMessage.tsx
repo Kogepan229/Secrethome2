@@ -5,11 +5,11 @@ export function ErrorMessage({ message }: { message: string | string[] | undefin
     return null;
   }
   if (typeof message === "string") {
-    return <p className="px-1 text-error text-sm font-medium">{message}</p>;
+    return <p className="mt-1 px-0.5 text-sm font-medium text-error">{message}</p>;
   }
   return message.map((msg) => {
     return (
-      <p key={msg} className="px-1 text-error text-sm font-medium">
+      <p key={msg} className="mt-1 px-0.5 text-sm font-medium text-error">
         {msg}
       </p>
     );

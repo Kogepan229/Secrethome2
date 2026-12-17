@@ -20,6 +20,48 @@ html:has(#room-navigation-menu[open]) {
   overflow: hidden;
 }
 
+@layer base {
+  body {
+    background-color: #fff;
+    color: #404040;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background-color: rgb(28 161 182 / 0.2);
+  }
+
+  :focus-visible {
+    outline: 2px solid #1ca1b6;
+    outline-offset: 2px;
+  }
+
+  progress {
+    appearance: none;
+    height: 0.5rem;
+    overflow: hidden;
+    border: none;
+    border-radius: 9999px;
+    background-color: #e3e3e3;
+    color: #0192a8;
+  }
+  progress::-webkit-progress-bar {
+    border-radius: 9999px;
+    background-color: #e3e3e3;
+  }
+  progress::-webkit-progress-value {
+    border-radius: 9999px;
+    background-color: #0192a8;
+    transition: inline-size 0.3s ease;
+  }
+  progress::-moz-progress-bar {
+    border-radius: 9999px;
+    background-color: #0192a8;
+  }
+}
+
 @utility h-header {
   height: var(--h-header);
 }

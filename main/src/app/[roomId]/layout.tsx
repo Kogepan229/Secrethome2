@@ -17,7 +17,7 @@ export default async function RootLayout({
   const room = result.at(0);
 
   if (!room) {
-    return <div>ルームが見つかりません</div>;
+    return <p className="my-16 text-center text-disabled-gray">ルームが見つかりません</p>;
   }
   return (
     <>

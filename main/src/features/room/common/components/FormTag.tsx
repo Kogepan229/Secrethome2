@@ -26,19 +26,31 @@ export function FormTag(props: Props) {
 
       return (
         <span
-          className="px-1 pb-0.5 bg-border-primary text-white-primary rounded-sm text-sm hover:bg-primary cursor-pointer"
+          className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-border-primary py-0.5 pr-2 pl-2.5 text-sm text-white-primary transition-colors hover:bg-primary"
           onClick={removeTag}
           key={tag.id}
+          title="クリックで外す"
         >
           {tag.name}
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            className="size-3 opacity-80"
+          >
+            <path d="m4.5 4.5 7 7m0-7-7 7" />
+          </svg>
         </span>
       );
     });
 
     return (
       <div key={tagGroup.id}>
-        <span className="block mb-1 text-black-primary">{tagGroup.name}</span>
-        <div className="flex gap-1 flex-wrap">{tagElements}</div>
+        <span className="mb-1.5 block text-xs font-bold text-disabled-gray">{tagGroup.name}</span>
+        <div className="flex flex-wrap gap-1.5">{tagElements}</div>
       </div>
     );
   });
@@ -47,10 +59,10 @@ export function FormTag(props: Props) {
     <div className={formStyles.wrapper()}>
       <div>
         <div className={formStyles.label()}>{props.label}</div>
-        <BasicButton className="h-8 mt-1 p-1.5 leading-4" onClick={() => setIsOpenedTagModal((current) => !current)}>
-          {isOpenedTagModal ? "閉じる" : "タグを選択"}
-        </BasicButton>
-        <div className="mt-1 px-2 pt-1 pb-2 bg-gray-100 rounded-md">{selectedTagListElements}</div>
+        <BasicButton onClick={() => setIsOpenedTagModal((current) => !current)}>{isOpenedTagModal ? "閉じる" : "タグを選択"}</BasicButton>
+        <div className="mt-2 flex flex-col gap-3 rounded-lg bg-gray-100 px-3 py-3">
+          {props.selectedTags.length > 0 ? selectedTagListElements : <p className="text-sm text-disabled-gray">タグが選択されていません</p>}
+        </div>
       </div>
       <TagModal
         shouldShow={isOpenedTagModal}

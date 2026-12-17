@@ -14,7 +14,7 @@ export default async function UpdatePage({ params }: PageProps<"/[roomId]/manage
   const content = await getContent(contentId);
 
   if (!content || content.roomId !== roomId) {
-    return <div>コンテンツが存在しません</div>;
+    return <p className="my-16 text-center text-disabled-gray">コンテンツが存在しません</p>;
   }
 
   const roomType = await getRoomType(roomId);
@@ -39,7 +39,7 @@ export default async function UpdatePage({ params }: PageProps<"/[roomId]/manage
   }
 
   if (roomType !== "video") {
-    return <div>ルームが存在しません</div>;
+    return <p className="my-16 text-center text-disabled-gray">ルームが存在しません</p>;
   }
 
   const video = await getVideoInfo(contentId);

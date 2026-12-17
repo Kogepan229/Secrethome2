@@ -24,13 +24,13 @@ export function FormSubmitCalcel({
   }
 
   return (
-    <div className="flex w-full mt-2 justify-between">
+    <div className="mt-3 flex w-full items-center justify-between gap-3">
       <Link href={hrefCancel}>
-        <BasicButton type="button" onClick={handleClickCancel} color="whiteRed" className="w-fit min-w-15">
+        <BasicButton type="button" onClick={handleClickCancel} color="whiteRed" className="w-fit min-w-20">
           {cancelText}
         </BasicButton>
       </Link>
-      <BasicButton type="submit" disabled={disabled} className="w-fit min-w-15">
+      <BasicButton type="submit" disabled={disabled} className="w-fit min-w-20">
         {submitText}
       </BasicButton>
     </div>

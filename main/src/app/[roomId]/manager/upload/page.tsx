@@ -32,5 +32,5 @@ export default async function UploadContentPage({ params }: { params: Promise<{ 
     );
   }
 
-  return <div>ルームが存在しません</div>;
+  return <p className="my-16 text-center text-disabled-gray">ルームが存在しません</p>;
 }

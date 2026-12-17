@@ -23,16 +23,19 @@ export default function Home() {
 
   return (
     <div>
-      <header className="flex justify-center w-full h-header bg-primary">
-        <Link href={"/"}>
-          <div className="font-oswald text-white-primary text-2xl leading-(--h-header) cursor-pointer ">Secret Home</div>
+      <header className="relative z-10 flex h-header w-full justify-center bg-primary shadow-md shadow-black/10">
+        <Link
+          href={"/"}
+          className="font-oswald text-2xl leading-(--h-header) tracking-wide text-white-primary transition-opacity hover:opacity-80"
+        >
+          Secret Home
         </Link>
       </header>
-      <main className="w-[60%] m-auto mt-12">
+      <main className="m-auto mt-12 w-[60%] max-sm:w-[90%]">
         <ContentsGridHeader title="ルームアクセス" />
-        <Form {...getFormProps(form)} action={action}>
+        <Form {...getFormProps(form)} action={action} className="mt-4 rounded-xl border border-border-light-gray bg-white px-6 pt-1 pb-6 shadow-sm">
           <FormInputText field={fields.accessKey} label="key" />
-          <BasicButton type="submit" className="mt-8 w-full" disabled={!accessRoomSchema.safeParse(form.value).success}>
+          <BasicButton type="submit" className="mt-6 w-full" disabled={!accessRoomSchema.safeParse(form.value).success}>
             アクセス
           </BasicButton>
         </Form>

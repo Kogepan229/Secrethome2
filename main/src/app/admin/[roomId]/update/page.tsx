@@ -10,7 +10,7 @@ export default async function UpdateRoomPage({ params }: { params: Promise<{ roo
     .where(eq(roomsTable.id, (await params).roomId));
 
   if (roomData.length !== 1) {
-    return <main>ルームが見つかりません</main>;
+    return <main className="my-16 text-center text-disabled-gray">ルームが見つかりません</main>;
   }
 
   return (

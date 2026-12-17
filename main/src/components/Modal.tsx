@@ -6,7 +6,10 @@ type Props = ComponentPropsWithRef<"dialog"> & {
 
 export function Modal({ ref, children }: Props) {
   return (
-    <dialog ref={ref} className="m-auto border-none rounded-lg backdrop:bg-black/60">
+    <dialog
+      ref={ref}
+      className="m-auto w-[min(calc(100vw-2rem),28rem)] rounded-xl border-none text-black-primary shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-[2px]"
+    >
       {children}
     </dialog>
   );

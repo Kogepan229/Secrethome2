@@ -25,7 +25,7 @@ export function PageSelector({
   }
 
   return (
-    <nav aria-label="コンテンツ一覧のページ" className="flex flex-wrap justify-center gap-1">
+    <nav aria-label="コンテンツ一覧のページ" className="flex flex-wrap justify-center gap-1.5">
       {pageNums.map((number) => {
         const params = new URLSearchParams();
         for (const tagId of tagIds) params.append("tags", tagId);
@@ -39,7 +39,7 @@ export function PageSelector({
             aria-current={selected ? "page" : undefined}
             aria-label={`${number} ページ`}
             className={buttonStyle({
-              class: "flex h-11 min-w-10 items-center justify-center px-2",
+              class: "flex h-11 min-w-11 px-2 text-base tabular-nums md:h-10 md:min-w-10",
               color: selected ? "primary" : "lightPrimary",
             })}
           >

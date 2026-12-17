@@ -2,6 +2,7 @@
 import { getFormProps, useForm } from "@conform-to/react";
 import { parseWithZod } from "@conform-to/zod/v4";
 import { useActionState } from "react";
+import { FormHeader } from "@/components/FormHeader";
 import { Form } from "@/components/form/Form";
 import { FormBottom } from "@/components/form/FormBottom";
 import { FormContainer } from "@/components/form/FormContainer";
@@ -40,6 +41,7 @@ export function RoomForm(props: RoomFormProps) {
   return (
     <FormContainer>
       <Form {...getFormProps(form)} action={action}>
+        <FormHeader title={isUpdate ? "ルーム編集" : "ルーム作成"} />
         <FormInputText label="ID" field={fields.id} />
         <FormInputText label="名前" field={fields.name} />
         <FormInputTextArea label="概要" field={fields.description} />

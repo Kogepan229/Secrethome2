@@ -8,14 +8,14 @@ function CloseButton({ closeText, onClose }: { closeText: string; onClose: strin
     return (
       <div className="w-fit m-auto">
         <Link href={onClose}>
-          <BasicButton className="min-w-16 m-auto">{closeText}</BasicButton>
+          <BasicButton className="m-auto min-w-24">{closeText}</BasicButton>
         </Link>
       </div>
     );
   }
   return (
     <div className="w-fit m-auto">
-      <BasicButton onClick={onClose} className="min-w-16 m-auto">
+      <BasicButton onClick={onClose} className="m-auto min-w-24">
         {closeText}
       </BasicButton>
     </div>
@@ -47,9 +47,12 @@ export function MessageModal({
   }, [open]);
 
   return (
-    <dialog ref={dialogRef} className="w-150 h-75 m-auto border-none rounded-sm backdrop:bg-black/60">
-      <div className="flex h-50">
-        <p className="m-auto text-2xl font-bold text-black-primary">{message}</p>
+    <dialog
+      ref={dialogRef}
+      className="m-auto w-[min(calc(100vw-2rem),32rem)] rounded-xl border-none px-6 pt-12 pb-8 shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-[2px]"
+    >
+      <div className="flex min-h-28 items-center justify-center pb-6">
+        <p className="text-center text-xl font-bold text-black-primary">{message}</p>
       </div>
       <CloseButton closeText={closeText} onClose={onClose} />
     </dialog>

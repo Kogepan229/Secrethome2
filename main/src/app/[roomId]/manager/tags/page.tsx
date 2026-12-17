@@ -7,6 +7,8 @@ import { TagCreateForm } from "@/features/room/tag/components/TagCreateForm";
 import { CreateTagGroupPageButton } from "./CreateTagGroupPageButton";
 import { TagManagerTagItem } from "./TagManagerTagItem";
 
+const sectionTitleClass = "text-lg font-bold tracking-wide text-primary";
+
 function TagGroupItem({
   roomId,
   id,
@@ -22,13 +24,13 @@ function TagGroupItem({
 }) {
   return (
     <div
-      className="hover:bg-hover-gray active:bg-active-gray [div+&]:border-t [div+&]:border-t-border-light-gray data-[selected=true]:bg-active-gray"
+      className="transition-colors hover:bg-hover-gray active:bg-active-gray [div+&]:border-t [div+&]:border-t-border-light-gray data-[selected=true]:bg-hover-gray data-[selected=true]:shadow-[inset_3px_0_0_#1ca1b6]"
       data-selected={selected}
     >
       <Link href={`/${roomId}/manager/tags?id=${id}`}>
-        <div className="p-2">
+        <div className="px-4 py-2.5">
           <span className="block font-bold text-black-primary">{name}</span>
-          <span className="block h-4 mt-1 leading-4 text-sm text-disabled-gray">{description}</span>
+          <span className="mt-0.5 block h-5 truncate text-sm leading-5 text-disabled-gray">{description}</span>
         </div>
       </Link>
     </div>
@@ -50,7 +52,11 @@ async function TagList({ tagGroupId }: { tagGroupId: string }) {
     return <TagManagerTagItem tag={tag} key={tag.id} />;
   });
 
-  return <div>{tagElements}</div>;
+  return (
+    <div className="min-h-0 overflow-y-auto rounded-lg border border-border-light-gray bg-white py-1 shadow-sm">
+      {tagElements.length > 0 ? tagElements : <p className="px-4 py-3 text-sm text-disabled-gray">タグはありません</p>}
+    </div>
+  );
 }
 
 function TagGroupInfo({ tagGroup }: { tagGroup: typeof tagGroupsTable.$inferSelect | undefined }) {
@@ -58,20 +64,22 @@ function TagGroupInfo({ tagGroup }: { tagGroup: typeof tagGroupsTable.$inferSele
 
   return (
     <>
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="my-1 text-primary text-lg font-bold">タググループ情報</h2>
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <h2 className={sectionTitleClass}>タググループ情報</h2>
         <Link
           href={`/${encodeURIComponent(tagGroup.roomId)}/manager/tags/${encodeURIComponent(tagGroup.id)}/edit`}
-          className={buttonStyle({ class: "inline-flex items-center px-3" })}
+          className={buttonStyle()}
         >
           編集
         </Link>
       </div>
-      <span>{tagGroup.name}</span>
-      <span>{tagGroup.description}</span>
-      <span className="block my-1 text-primary text-lg font-bold">タグ追加</span>
+      <div className="rounded-lg border border-border-light-gray bg-white px-4 py-3 shadow-sm">
+        <p className="font-bold text-black-primary">{tagGroup.name}</p>
+        {tagGroup.description && <p className="mt-1 text-sm text-disabled-gray">{tagGroup.description}</p>}
+      </div>
+      <h2 className={`${sectionTitleClass} mt-6 mb-2`}>タグ追加</h2>
       <TagCreateForm tagGroupId={tagGroup.id} />
-      <span className="block my-1 text-primary text-lg font-bold">タグリスト</span>
+      <h2 className={`${sectionTitleClass} mt-6 mb-2`}>タグリスト</h2>
       <TagList tagGroupId={tagGroup.id} />
     </>
   );
@@ -104,11 +112,13 @@ export default async function TagsManagerPage({
 
   return (
     <main className="flex flex-col w-full h-[calc(100vh-var(--h-header))] grow basis-0 px-5 py-12">
-      <div className="flex grow basis-0 overflow-y-hidden gap-5">
+      <div className="flex grow basis-0 overflow-y-hidden gap-8">
         <div className="flex flex-col grow basis-0 w-full">
-          <span className="block my-1 text-primary text-lg font-bold">タググループリスト</span>
-          <CreateTagGroupPageButton roomId={roomId} />
-          <div className="w-full border rounded-sm border-border-light-gray overflow-y-auto">{tagGroupElements}</div>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <h2 className={sectionTitleClass}>タググループリスト</h2>
+            <CreateTagGroupPageButton roomId={roomId} />
+          </div>
+          <div className="w-full overflow-y-auto rounded-lg border border-border-light-gray bg-white shadow-sm">{tagGroupElements}</div>
         </div>
         <div className="flex flex-col grow basis-0 w-full">
           <TagGroupInfo tagGroup={selectedGroup} />

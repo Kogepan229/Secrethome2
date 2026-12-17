@@ -4,7 +4,7 @@ import { ContentPanel } from "./ContentPanel";
 
 export async function ContentsList({ roomId, tagIds, page }: { roomId: string; tagIds: string[]; page: number }) {
   const contents = await getAvailableContents(roomId, tagIds, page);
-  if (contents.length === 0) return <p className="my-6 text-center text-gray-600">コンテンツが見つかりません</p>;
+  if (contents.length === 0) return <p className="my-10 text-center text-disabled-gray">コンテンツが見つかりません</p>;
 
   const tagsByContent = new Map<string, TagSchema[]>();
   const rows = await getTagsForContents(
