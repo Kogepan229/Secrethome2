@@ -19,7 +19,7 @@ export default async function RootLayout({
       </div>
       <div className="md:flex">
         <SideBar roomId={roomId} />
-        <div className="min-w-0 grow basis-0">{children}</div>
+        <div className="min-w-0 grow basis-0 pt-4 md:pt-0">{children}</div>
       </div>
     </div>
   );
