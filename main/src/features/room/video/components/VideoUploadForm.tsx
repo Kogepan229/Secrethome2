@@ -36,7 +36,7 @@ export function VideoUploadForm(props: VideoUploadFormProps) {
       e.preventDefault();
 
       const info = await uploadVideoContentInfoSchema.safeParseAsync(form.value);
-      if (!info.success || !form.value || !form.value.thumbnail || !form.value.video) {
+      if (!info.success || !form.value?.thumbnail || !form.value.video) {
         return;
       }
 

@@ -37,13 +37,13 @@ Nginxコンテナ :80
 
 ## 開発環境
 
-必要なものはNode.js 22、pnpm 10.32.1、Rust、Docker Compose、FFmpegです。
+必要なものはNode.js 26、pnpm 10.32.1、Rust、Docker Compose、FFmpegです。
 
 1. `backend/example.env`を`backend/.env`へコピーします。
 2. 依存関係をインストールします。
 
    ```bash
-   corepack enable
+   npm install --global pnpm@10.32.1
    pnpm install --frozen-lockfile
    ```
 

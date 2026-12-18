@@ -1,4 +1,4 @@
-FROM node:22
+FROM node:26
 WORKDIR /secrethome
 
 RUN apt-get update && \
@@ -8,4 +8,4 @@ RUN apt-get update && \
 COPY ./package.json ./pnpm-lock.yaml ./pnpm-workspace.yaml ./
 COPY ./main/package.json ./main/
 
-RUN corepack enable pnpm && pnpm i
+RUN npm install --global "$(node -p 'require("./package.json").packageManager')" && pnpm install

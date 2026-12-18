@@ -1,4 +1,4 @@
-FROM node:22-bookworm-slim AS builder
+FROM node:26-bookworm-slim AS builder
 
 RUN npm install --global pnpm@10.32.1
 
@@ -17,7 +17,7 @@ ENV NEXT_PUBLIC_FILE_API_URL=$NEXT_PUBLIC_FILE_API_URL
 
 RUN pnpm --filter main build
 
-FROM node:22-bookworm-slim AS runner
+FROM node:26-bookworm-slim AS runner
 
 ENV NODE_ENV=production
 
