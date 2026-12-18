@@ -5,7 +5,10 @@ use super::validation::*;
 use super::video::video_container_matches;
 use super::worker::*;
 use super::*;
+use actix_web::{App, http::StatusCode, test as actix_test, web};
+use futures_util::FutureExt;
 use sqlx::{Pool, Postgres, Row};
+use tokio::sync::Notify;
 
 async fn insert_uploading_session(pool: &Pool<Postgres>, stored: bool) {
     sqlx::query(
@@ -126,19 +129,36 @@ fn part_validation_checks_size_and_hash() {
 #[sqlx::test(migrations = "../main/drizzle")]
 async fn finalize_rejects_missing_parts(pool: Pool<Postgres>) {
     insert_uploading_session(&pool, false).await;
-    let result = finalize_upload_session(&pool, "testsession1".to_string()).await;
+    let queue_ready = Notify::new();
+    let result = finalize_upload_session(&pool, &queue_ready, "testsession1".to_string()).await;
     match result {
         Err(error) => assert_eq!(error.code, "missing_parts"),
         Ok(_) => panic!("finalize unexpectedly succeeded"),
     }
+    assert!(queue_ready.notified().now_or_never().is_none());
 }
 
 #[sqlx::test(migrations = "../main/drizzle")]
 async fn finalize_is_idempotent_and_persists_queue(pool: Pool<Postgres>) {
     insert_uploading_session(&pool, true).await;
-    for _ in 0..2 {
-        let result = finalize_upload_session(&pool, "testsession1".to_string()).await;
-        assert!(result.is_ok());
+    let queue_ready = web::Data::new(Notify::new());
+    let app = actix_test::init_service(
+        App::new()
+            .app_data(web::Data::new(pool.clone()))
+            .app_data(queue_ready.clone())
+            .service(finalize_upload_session_handler),
+    )
+    .await;
+    for should_notify in [true, false] {
+        let request = actix_test::TestRequest::post()
+            .uri("/file-api/upload-sessions/testsession1/finalize")
+            .to_request();
+        let response = actix_test::call_service(&app, request).await;
+        assert_eq!(response.status(), StatusCode::ACCEPTED);
+        assert_eq!(
+            queue_ready.notified().now_or_never().is_some(),
+            should_notify
+        );
     }
     let state: String =
         sqlx::query_scalar("SELECT state::text FROM upload_sessions WHERE id = 'testsession1'")
@@ -181,7 +201,7 @@ async fn expired_session_cannot_be_finalized(pool: Pool<Postgres>) {
     .execute(&pool)
     .await
     .unwrap();
-    let result = finalize_upload_session(&pool, "testsession1".to_string()).await;
+    let result = finalize_upload_session(&pool, &Notify::new(), "testsession1".to_string()).await;
     match result {
         Err(error) => assert_eq!(error.code, "session_expired"),
         Ok(_) => panic!("expired session unexpectedly finalized"),

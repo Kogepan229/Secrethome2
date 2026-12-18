@@ -19,6 +19,7 @@ use std::collections::HashSet;
 use tokio::{
     fs::{self, File},
     io::AsyncWriteExt,
+    sync::Notify,
 };
 
 #[post("/file-api/upload-sessions")]
@@ -417,13 +418,15 @@ pub async fn upload_session_part_handler(
 #[post("/file-api/upload-sessions/{session_id}/finalize")]
 pub async fn finalize_upload_session_handler(
     pool: web::Data<Pool<Postgres>>,
+    queue_ready: web::Data<Notify>,
     session_id: web::Path<String>,
 ) -> Result<HttpResponse, UploadApiError> {
-    finalize_upload_session(pool.as_ref(), session_id.into_inner()).await
+    finalize_upload_session(pool.as_ref(), queue_ready.as_ref(), session_id.into_inner()).await
 }
 
 pub(super) async fn finalize_upload_session(
     pool: &Pool<Postgres>,
+    queue_ready: &Notify,
     session_id: String,
 ) -> Result<HttpResponse, UploadApiError> {
     validate_path_id(&session_id)?;
@@ -501,6 +504,7 @@ pub(super) async fn finalize_upload_session(
             "確定できないセッション状態です",
         ));
     }
+    queue_ready.notify_one();
     Ok(HttpResponse::Accepted().json(serde_json::json!({
         "id": session_id,
         "state": "queued"
@@ -586,6 +590,7 @@ pub async fn list_upload_sessions_handler(
 #[post("/file-api/upload-sessions/{session_id}/retry")]
 pub async fn retry_upload_session_handler(
     pool: web::Data<Pool<Postgres>>,
+    queue_ready: web::Data<Notify>,
     session_id: web::Path<String>,
 ) -> Result<impl Responder, UploadApiError> {
     let session_id = session_id.into_inner();
@@ -625,6 +630,7 @@ pub async fn retry_upload_session_handler(
             "このセッションは再試行できません",
         ));
     }
+    queue_ready.notify_one();
     Ok(HttpResponse::Accepted().json(serde_json::json!({
         "id": session_id,
         "state": "queued"

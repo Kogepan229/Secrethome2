@@ -8,7 +8,7 @@ use anyhow::Result;
 use config::CONFIG;
 use error::AppError;
 use middleware::log_internal_error;
-use tokio::fs::create_dir_all;
+use tokio::{fs::create_dir_all, sync::Notify};
 use upload_sessions::{
     cancel_upload_session_handler, create_upload_session_handler, finalize_upload_session_handler,
     get_upload_session_handler, list_upload_sessions_handler, recover_interrupted_sessions,
@@ -37,7 +37,8 @@ async fn main() -> std::io::Result<()> {
     recover_interrupted_sessions(&db_pool)
         .await
         .expect("Failed to recover interrupted upload sessions");
-    start_upload_session_worker(db_pool.clone());
+    let queue_ready = web::Data::new(Notify::new());
+    start_upload_session_worker(db_pool.clone(), queue_ready.clone().into_inner());
     let allowed_origin = CONFIG.allowed_origin.clone();
 
     HttpServer::new(move || {
@@ -54,6 +55,7 @@ async fn main() -> std::io::Result<()> {
             .wrap(Logger::new("[%r] Status: %s"))
             .wrap(from_fn(log_internal_error))
             .app_data(web::Data::new(db_pool.clone()))
+            .app_data(queue_ready.clone())
             .service(create_upload_session_handler)
             .service(upload_session_part_handler)
             .service(finalize_upload_session_handler)

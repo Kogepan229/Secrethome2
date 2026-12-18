@@ -9,8 +9,10 @@ use super::video::{process_video_session, update_processing};
 use anyhow::Result;
 use log::{error, info};
 use sqlx::{Pool, Postgres, Row};
-use std::time::Duration;
-use tokio::fs;
+use std::{sync::Arc, time::Duration};
+use tokio::{fs, sync::Notify, time};
+
+const QUEUE_POLL_INTERVAL: Duration = Duration::from_secs(1);
 
 pub(super) async fn process_session(
     pool: &Pool<Postgres>,
@@ -103,17 +105,22 @@ pub(super) async fn process_next_session(pool: &Pool<Postgres>) -> Result<bool> 
     Ok(true)
 }
 
-pub fn start_upload_session_worker(pool: Pool<Postgres>) {
+pub fn start_upload_session_worker(pool: Pool<Postgres>, queue_ready: Arc<Notify>) {
     let worker_pool = pool.clone();
     tokio::spawn(async move {
         info!("Start upload session processing worker");
         loop {
             match process_next_session(&worker_pool).await {
-                Ok(true) => continue,
-                Ok(false) => {}
-                Err(error) => error!("Upload worker failed: {error}"),
+                Ok(true) => {}
+                Ok(false) => {
+                    // Keep polling as a fallback if a request is cancelled after the DB update.
+                    let _ = time::timeout(QUEUE_POLL_INTERVAL, queue_ready.notified()).await;
+                }
+                Err(error) => {
+                    error!("Upload worker failed: {error}");
+                    time::sleep(QUEUE_POLL_INTERVAL).await;
+                }
             }
-            tokio::time::sleep(Duration::from_secs(1)).await;
         }
     });
     tokio::spawn(async move {
