@@ -13,7 +13,7 @@ import { getContentPageUrl } from "@/utils/urls";
 import { FormTag } from "../../common/components/FormTag";
 import { useUploadSession } from "../../common/hooks/useUploadSession";
 import type { TagGroupSchema, TagSchema } from "../../common/schema";
-import { describeFile, getImagePartSources } from "../../common/utils/uploadSession";
+import { getImagePartSources } from "../../common/utils/uploadSession";
 import { type UpdateImageContentSchema, updateImageContentInfoSchema, updateImageContentSchema } from "../schema";
 import { type ExistingImageInput, FormInputImages, type ImageInputEntry } from "./FormInputImages";
 
@@ -44,7 +44,7 @@ export function ImageUpdateForm(props: ImageUpdateFormProps) {
       if (!info.success || entries.length === 0) return;
 
       const newFiles = entries.flatMap((entry) => (entry.kind === "upload" ? [entry.file] : []));
-      await startUpload(newFiles, async () => {
+      await startUpload({ files: newFiles }, (describe) => {
         const manifest = [];
         const filesByClientId = new Map<string, File>();
         for (const entry of entries) {
@@ -52,7 +52,7 @@ export function ImageUpdateForm(props: ImageUpdateFormProps) {
             manifest.push({ kind: "existing" as const, assetId: entry.assetId });
           } else {
             filesByClientId.set(entry.key, entry.file);
-            manifest.push({ kind: "upload" as const, clientId: entry.key, file: await describeFile(entry.file) });
+            manifest.push({ kind: "upload" as const, clientId: entry.key, file: describe(entry.file) });
           }
         }
         return {

@@ -12,7 +12,7 @@ import { MessageModal } from "@/components/MessageModal";
 import { FormTag } from "../../common/components/FormTag";
 import { useUploadSession } from "../../common/hooks/useUploadSession";
 import type { TagGroupSchema, TagSchema } from "../../common/schema";
-import { describeFile, describeVideoFile, getVideoPartSources } from "../../common/utils/uploadSession";
+import { getVideoPartSources } from "../../common/utils/uploadSession";
 import { uploadVideoContentInfoSchema, uploadVideoContentSchema } from "../schema";
 import { FormInputVideo } from "./FormInputVideo";
 
@@ -42,8 +42,7 @@ export function VideoUploadForm(props: VideoUploadFormProps) {
 
       const video = form.value.video;
       const thumbnailFile = form.value.thumbnail;
-      await startUpload([video, thumbnailFile], async () => {
-        const [source, thumbnail] = await Promise.all([describeVideoFile(video), describeFile(thumbnailFile)]);
+      await startUpload({ video, files: [thumbnailFile] }, (describe) => {
         return {
           request: {
             operation: "create",
@@ -51,7 +50,7 @@ export function VideoUploadForm(props: VideoUploadFormProps) {
             title: info.data.title,
             description: info.data.description,
             tagIds: selectedTagList.map((tag) => tag.id),
-            media: { type: "video", source, thumbnail },
+            media: { type: "video", source: describe(video), thumbnail: describe(thumbnailFile) },
           },
           sources: (session) => getVideoPartSources(session, video, thumbnailFile),
         };

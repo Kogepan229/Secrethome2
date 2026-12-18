@@ -13,7 +13,7 @@ import { getContentPageUrl, getMediaAssetUrl, getThumbnailUrl } from "@/utils/ur
 import { FormTag } from "../../common/components/FormTag";
 import { useUploadSession } from "../../common/hooks/useUploadSession";
 import type { TagGroupSchema, TagSchema } from "../../common/schema";
-import { describeFile, describeVideoFile, getVideoPartSources } from "../../common/utils/uploadSession";
+import { getVideoPartSources } from "../../common/utils/uploadSession";
 import { type UpdateVideoContentSchema, updateVideoContentInfoSchema, updateVideoContentSchema } from "../schema";
 import { FormInputVideo } from "./FormInputVideo";
 
@@ -52,11 +52,7 @@ export function VideoUpdateForm(props: VideoUpdateFormProps) {
 
       const video = form.value.video instanceof File && form.value.video.size > 0 ? form.value.video : undefined;
       const thumbnail = form.value.thumbnail instanceof File && form.value.thumbnail.size > 0 ? form.value.thumbnail : undefined;
-      await startUpload([video, thumbnail], async () => {
-        const [source, thumbnailInfo] = await Promise.all([
-          video ? describeVideoFile(video) : undefined,
-          thumbnail ? describeFile(thumbnail) : undefined,
-        ]);
+      await startUpload({ video, files: thumbnail ? [thumbnail] : [] }, (describe) => {
         return {
           request: {
             operation: "update",
@@ -65,7 +61,11 @@ export function VideoUpdateForm(props: VideoUpdateFormProps) {
             title: info.data.title,
             description: info.data.description,
             tagIds: selectedTagList.map((tag) => tag.id),
-            media: { type: "video", source, thumbnail: thumbnailInfo },
+            media: {
+              type: "video",
+              source: video ? describe(video) : undefined,
+              thumbnail: thumbnail ? describe(thumbnail) : undefined,
+            },
           },
           sources: (session) => getVideoPartSources(session, video, thumbnail),
         };

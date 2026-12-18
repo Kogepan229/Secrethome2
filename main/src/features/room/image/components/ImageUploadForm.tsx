@@ -14,7 +14,7 @@ import { MessageModal } from "@/components/MessageModal";
 import { FormTag } from "../../common/components/FormTag";
 import { useUploadSession } from "../../common/hooks/useUploadSession";
 import type { TagGroupSchema, TagSchema } from "../../common/schema";
-import { describeFile, getImagePartSources } from "../../common/utils/uploadSession";
+import { getImagePartSources } from "../../common/utils/uploadSession";
 import { uploadImageContentSchema } from "../schema";
 import { FormInputImages } from "./FormInputImages";
 
@@ -45,11 +45,8 @@ export function ImageUploadForm(props: ImageUploadFormProps) {
       const files = info.data.images;
       const entries = files.map((file) => ({ clientId: createId(), file }));
       const filesByClientId = new Map(entries.map((entry) => [entry.clientId, entry.file]));
-      await startUpload(files, async () => {
-        const manifest = [];
-        for (const entry of entries) {
-          manifest.push({ kind: "upload" as const, clientId: entry.clientId, file: await describeFile(entry.file) });
-        }
+      await startUpload({ files }, (describe) => {
+        const manifest = entries.map((entry) => ({ kind: "upload" as const, clientId: entry.clientId, file: describe(entry.file) }));
         return {
           request: {
             operation: "create",

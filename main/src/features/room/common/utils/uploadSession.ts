@@ -1,6 +1,6 @@
-import { createSHA256 } from "hash-wasm";
 import { HTTPError } from "ky";
 import { fileApi, getFileApiUrl } from "@/utils/api";
+import type { UploadFileDescriptor, UploadHashInput, UploadHashMessage } from "./uploadHash";
 
 export const VIDEO_CHUNK_SIZE = 8 * 1024 * 1024;
 const UPLOAD_CONCURRENCY = 5;
@@ -8,14 +8,6 @@ const UPLOAD_CONCURRENCY = 5;
 export type UploadOperation = "create" | "update";
 export type UploadPartKind = "video_chunk" | "thumbnail" | "image";
 export type UploadSessionState = "uploading" | "queued" | "processing" | "completed" | "failed" | "cancelled";
-
-export type UploadFileDescriptor = {
-  name: string;
-  mimeType: string;
-  size: number;
-  sha256: string;
-  partSha256?: string[];
-};
 
 export type ImageManifestRequest = { kind: "existing"; assetId: string } | { kind: "upload"; clientId: string; file: UploadFileDescriptor };
 
@@ -122,59 +114,59 @@ async function uploadPart(
   throw lastError ?? new Error("partの送信に失敗しました");
 }
 
-export async function calculateFileSha256(file: Blob): Promise<string> {
-  const hash = await createSHA256();
-  await file.stream().pipeTo(
-    new WritableStream<Uint8Array<ArrayBufferLike>>({
-      write(chunk) {
-        hash.update(chunk);
-      },
-    }),
-  );
-  return hash.digest("hex");
-}
+export async function describeUploadFiles(
+  files: readonly File[],
+  video: File | undefined,
+  onProgress: (percent: number) => void,
+  signal: AbortSignal,
+): Promise<Map<File, UploadFileDescriptor>> {
+  signal.throwIfAborted();
+  if (files.length === 0) return new Map();
 
-export async function describeFile(file: File): Promise<UploadFileDescriptor> {
-  return {
-    name: file.name,
-    mimeType: file.type,
-    size: file.size,
-    sha256: await calculateFileSha256(file),
-  };
-}
-
-export async function describeVideoFile(file: File): Promise<UploadFileDescriptor> {
-  const wholeHash = await createSHA256();
-  let partHash = await createSHA256();
-  let partBytes = 0;
-  const partSha256: string[] = [];
-  const reader = file.stream().getReader();
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    let offset = 0;
-    while (offset < value.byteLength) {
-      const length = Math.min(VIDEO_CHUNK_SIZE - partBytes, value.byteLength - offset);
-      const bytes = value.subarray(offset, offset + length);
-      wholeHash.update(bytes);
-      partHash.update(bytes);
-      partBytes += length;
-      offset += length;
-      if (partBytes === VIDEO_CHUNK_SIZE) {
-        partSha256.push(partHash.digest("hex"));
-        partHash = await createSHA256();
-        partBytes = 0;
-      }
+  const inputs: UploadHashInput[] = files.map((file) => ({ file, partSize: file === video ? VIDEO_CHUNK_SIZE : undefined }));
+  const worker = new Worker(new URL("./uploadHash.worker.ts", import.meta.url), { type: "module" });
+  return new Promise((resolve, reject) => {
+    function cleanup() {
+      signal.removeEventListener("abort", abort);
+      worker.onmessage = null;
+      worker.onerror = null;
+      worker.onmessageerror = null;
+      worker.terminate();
     }
-  }
-  if (partBytes > 0) partSha256.push(partHash.digest("hex"));
-  return {
-    name: file.name,
-    mimeType: file.type,
-    size: file.size,
-    sha256: wholeHash.digest("hex"),
-    partSha256,
-  };
+
+    function fail(error: unknown) {
+      cleanup();
+      reject(error);
+    }
+
+    function abort() {
+      fail(signal.reason);
+    }
+
+    worker.onmessage = ({ data }: MessageEvent<UploadHashMessage>) => {
+      switch (data.type) {
+        case "progress":
+          onProgress(data.percent);
+          break;
+        case "complete":
+          cleanup();
+          resolve(new Map(files.map((file, index) => [file, data.descriptors[index]])));
+          break;
+        case "error":
+          fail(new Error(data.message));
+          break;
+      }
+    };
+    worker.onerror = () => fail(new Error("アップロードの準備に失敗しました"));
+    worker.onmessageerror = () => fail(new Error("アップロード準備の結果を受け取れませんでした"));
+    signal.addEventListener("abort", abort, { once: true });
+
+    try {
+      worker.postMessage(inputs);
+    } catch (error) {
+      fail(error);
+    }
+  });
 }
 
 export async function createUploadSession(request: CreateUploadSessionRequest): Promise<CreateUploadSessionResponse> {

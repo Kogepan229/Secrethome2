@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { afterEach, beforeEach, test } from "node:test";
 import { setImmediate } from "node:timers/promises";
+import { hashUploadFiles, type UploadHashInput, type UploadHashMessage } from "../src/features/room/common/utils/uploadHash";
 import {
-  describeVideoFile,
+  describeUploadFiles,
   getVideoPartSources,
   type PartSource,
   uploadSessionParts,
+  VIDEO_CHUNK_SIZE,
 } from "../src/features/room/common/utils/uploadSession";
 
 class UploadRequest {
@@ -65,7 +67,12 @@ test("video hashing and slicing agree on the 8 MiB chunk boundary", async () => 
   const first = new Uint8Array(8 * 1024 * 1024).fill(0x61);
   const remainder = new Uint8Array([0x62]);
   const video = new File([first, remainder], "video.mp4", { type: "video/mp4" });
-  const descriptor = await describeVideoFile(video);
+  const thumbnail = new File(["thumbnail"], "thumbnail.png", { type: "image/png" });
+  const progress: number[] = [];
+  const [descriptor, thumbnailDescriptor] = await hashUploadFiles(
+    [{ file: video, partSize: VIDEO_CHUNK_SIZE }, { file: thumbnail }],
+    (percent) => progress.push(percent),
+  );
   const uploadParts = getVideoPartSources(
     {
       id: "session",
@@ -96,6 +103,47 @@ test("video hashing and slicing agree on the 8 MiB chunk boundary", async () => 
     [first.length, remainder.length],
   );
   assert.deepEqual(uploadedHashes, descriptor.partSha256);
+  assert.equal(thumbnailDescriptor.partSha256, undefined);
+  assert.equal(thumbnailDescriptor.sha256, createHash("sha256").update("thumbnail").digest("hex"));
+  assert.ok(progress.some((percent) => percent > 0 && percent < 100));
+  assert.equal(progress.at(-1), 100);
+});
+
+test("cancelling preparation terminates the worker after forwarding progress", async (context) => {
+  class HashWorker {
+    static instance: HashWorker;
+    onmessage: ((event: { data: UploadHashMessage }) => void) | null = null;
+    inputs: UploadHashInput[] = [];
+    terminated = false;
+
+    constructor() {
+      HashWorker.instance = this;
+    }
+    postMessage(inputs: UploadHashInput[]) {
+      this.inputs = inputs;
+    }
+    terminate() {
+      this.terminated = true;
+    }
+  }
+  const originalWorker = Object.getOwnPropertyDescriptor(globalThis, "Worker");
+  Object.defineProperty(globalThis, "Worker", { configurable: true, value: HashWorker });
+  context.after(() => {
+    if (originalWorker) Object.defineProperty(globalThis, "Worker", originalWorker);
+    else Reflect.deleteProperty(globalThis, "Worker");
+  });
+  const file = new File(["video"], "video.mp4", { type: "video/mp4" });
+  const controller = new AbortController();
+  const progress: number[] = [];
+  const prepared = describeUploadFiles([file], file, (percent) => progress.push(percent), controller.signal);
+  const worker = HashWorker.instance;
+  assert.deepEqual(worker.inputs, [{ file, partSize: VIDEO_CHUNK_SIZE }]);
+  worker.onmessage?.({ data: { type: "progress", percent: 30 } });
+  controller.abort();
+  await assert.rejects(prepared, { name: "AbortError" });
+  assert.deepEqual(progress, [30]);
+  assert.ok(worker.terminated);
+  assert.equal(worker.onmessage, null);
 });
 
 test("a failed part stops new work and aborts all in-flight requests before rejecting", async () => {
