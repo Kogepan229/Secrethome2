@@ -74,14 +74,9 @@ fn video_chunk_count_uses_two_mebibyte_parts() {
 #[test]
 fn disk_estimate_includes_generated_media_even_for_existing_images() {
     let mib = 1024 * 1024;
-    assert_eq!(processing_media_bytes("image", 0, 0), 16 * mib);
-    assert_eq!(processing_media_bytes("video", 0, 0), 0);
-    let video_bytes = 100 * mib;
-    let input_bytes = video_bytes + mib;
-    assert_eq!(
-        processing_media_bytes("video", input_bytes, video_bytes),
-        222 * mib,
-    );
+    assert_eq!(processing_media_bytes("image", 0), 16 * mib);
+    assert_eq!(processing_media_bytes("video", 0), 0);
+    assert_eq!(processing_media_bytes("video", 101 * mib), 117 * mib);
 }
 
 #[test]

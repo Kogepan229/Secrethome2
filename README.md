@@ -22,7 +22,7 @@ Nginxコンテナ :80
 | --- | --- |
 | `main/` | Next.js 16の参照UI、upload sessionクライアント、Drizzle ORMのスキーマとseed |
 | `main/drizzle/` | Git管理するDrizzleのSQLマイグレーションとスキーマ履歴 |
-| `backend/` | Rust/Actix WebのファイルAPI、画像保存、FFmpegによるHLS変換 |
+| `backend/` | Rust/Actix WebのファイルAPI、画像保存、FFmpegによるMP4変換 |
 | `backend/.sqlx/` | 本番Dockerビルドで使うSQLxのオフライン検証メタデータ |
 | `dockerfiles/main/` | Next.js本番イメージ |
 | `dockerfiles/backend/` | RustバックエンドとFFmpegを含む本番イメージ |
@@ -33,7 +33,7 @@ Nginxコンテナ :80
 
 メタデータは`./data/db`、実ファイルは`./data/contents`へ永続化されます。upload/updateとDB確定はRustがupload session単位で処理し、成功するまでcreateの`contents`作成やupdate対象の変更を行いません。変換中の一時ファイルはバックエンドコンテナ内の`/data/tmp`へ保存され、再起動時に未完了sessionを`interrupted`失敗へ変更して破棄します。
 
-動画はMP4、MOV、WebMを元のバイト列のまま保存します。H.264＋AAC（または音声なし）は再エンコードせずfMP4 HLSへリマックスし、それ以外は元動画を直接再生します。画像はJPEG、PNG、WebP、GIFを元形式で保存し、SVGは受け付けません。
+動画はMP4、MOV、WebMを受け付け、新しくアップロードした動画は再生用のMP4を1本だけ保存します。先頭側に再生用の索引があり、映像が8-bit 4:2:0のH.264、音声がAAC-LCまたは音声なしの互換MP4はそのまま保存します。それ以外はMP4へリマックスし、互換性のない映像・音声トラックだけを再エンコードします。変換時は最初の映像・音声トラックを使用し、ダウンロードでは保存されたMP4を取得できます。画像はJPEG、PNG、WebP、GIFを元形式で保存し、SVGは受け付けません。
 
 ## 開発環境
 
@@ -246,7 +246,7 @@ curl --fail http://<server-lan-ip>:<HTTP_PORT>/healthz
 1. `/admin`で動画用または画像用ルームを作成できる。
 2. LAN内の別端末でアクセスキーからルームへ移動できる。
 3. サムネイルと動画または画像をアップロードできる。
-4. 動画の変換完了後にHLS再生できる。
+4. 処理が完了した動画のMP4を再生・シーク・ダウンロードできる。
 5. `docker compose restart`後もDBとアップロード済みファイルが残る。
 
 ## 停止と削除

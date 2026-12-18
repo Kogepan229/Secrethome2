@@ -8,7 +8,7 @@ import { getRoomType } from "@/features/room/common/utils/rooms";
 import { getContentImages } from "@/features/room/image/utils/imageContent";
 import { VideoPlayer } from "@/features/room/video/components/VideoPlayer";
 import { getVideoInfo } from "@/features/room/video/utils/videoContent";
-import { getOriginalVideoUrl, getVideoPlaybackUrl } from "@/features/room/video/utils/videoUrl";
+import { getMediaAssetUrl } from "@/utils/urls";
 
 export default async function ContentPage({ params }: PageProps<"/[roomId]/contents/[contentId]">) {
   const { roomId, contentId } = await params;
@@ -26,7 +26,7 @@ export default async function ContentPage({ params }: PageProps<"/[roomId]/conte
   const isImageRoom = (await getRoomType(roomId)) === "image";
   const images = isImageRoom ? await getContentImages(contentId) : [];
   const video = isImageRoom ? null : await getVideoInfo(contentId);
-  const originalUrl = video ? getOriginalVideoUrl(video.storageKey) : undefined;
+  const videoUrl = video ? getMediaAssetUrl(video.storageKey) : undefined;
 
   return (
     <div className="mx-auto mb-10 w-[90%] max-w-220">
@@ -42,17 +42,12 @@ export default async function ContentPage({ params }: PageProps<"/[roomId]/conte
       {video && (
         <>
           <div className="overflow-hidden rounded-lg shadow-md shadow-black/10">
-            <VideoPlayer
-              src={getVideoPlaybackUrl(video)}
-              playbackMode={video.playbackMode}
-              originalUrl={originalUrl}
-              label={content.title}
-            />
+            <VideoPlayer src={videoUrl} label={content.title} />
           </div>
           <a
             className="mt-1 inline-flex min-h-11 items-center gap-1.5 text-sm text-cyan-700 underline-offset-4 hover:underline"
-            href={originalUrl}
-            download={video.originalName}
+            href={videoUrl}
+            download={`${video.originalName.replace(/\.[^.]+$/, "")}.mp4`}
           >
             <svg
               aria-hidden="true"
@@ -66,7 +61,7 @@ export default async function ContentPage({ params }: PageProps<"/[roomId]/conte
             >
               <path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14" />
             </svg>
-            元動画をダウンロード
+            MP4をダウンロード
           </a>
         </>
       )}

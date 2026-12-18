@@ -1,12 +1,19 @@
 use super::image::prepare_video_thumbnail;
 use super::repository::{apply_content_and_tags, complete_session, insert_asset};
-use super::storage::{remove_storage_key, session_part_path, trash_storage_key};
+use super::storage::{check_disk_space, remove_storage_key, session_part_path, trash_storage_key};
+use super::video_mp4::{has_front_index, playback_command, probe_video};
 use super::{PreparedAsset, SessionFailure};
-use crate::{config::CONFIG, filehash::copy_files_hashed};
+use crate::{
+    config::CONFIG,
+    filehash::{copy_files_hashed, hash_file},
+};
 use anyhow::{Context, Result, anyhow, bail};
 use cuid2::create_id;
 use sqlx::{Pool, Postgres, Row};
-use std::{path::PathBuf, process::Stdio};
+use std::{
+    path::{Path, PathBuf},
+    process::Stdio,
+};
 use tokio::{
     fs,
     io::{AsyncBufReadExt, BufReader as AsyncBufReader},
@@ -49,50 +56,6 @@ pub(super) async fn load_video_source(
     }))
 }
 
-pub(super) async fn probe_video(
-    source: &PathBuf,
-) -> Result<(String, Option<String>, String, Option<f64>)> {
-    let output = tokio::process::Command::new("ffprobe")
-        .args([
-            "-v",
-            "error",
-            "-show_entries",
-            "stream=codec_type,codec_name:format=format_name,duration",
-            "-of",
-            "json",
-        ])
-        .arg(source)
-        .output()
-        .await?;
-    if !output.status.success() {
-        bail!("ffprobe could not read the uploaded video");
-    }
-    let value: serde_json::Value = serde_json::from_slice(&output.stdout)?;
-    let streams = value["streams"]
-        .as_array()
-        .context("Missing ffprobe streams")?;
-    let video_codec = streams
-        .iter()
-        .find(|stream| stream["codec_type"] == "video")
-        .and_then(|stream| stream["codec_name"].as_str())
-        .context("Uploaded file has no video stream")?
-        .to_string();
-    let audio_codec = streams
-        .iter()
-        .find(|stream| stream["codec_type"] == "audio")
-        .and_then(|stream| stream["codec_name"].as_str())
-        .map(str::to_string);
-    let format_name = value["format"]["format_name"]
-        .as_str()
-        .context("Missing ffprobe container format")?
-        .to_string();
-    let duration = value["format"]["duration"]
-        .as_str()
-        .and_then(|duration| duration.parse::<f64>().ok())
-        .filter(|duration| duration.is_finite() && *duration > 0.0);
-    Ok((video_codec, audio_codec, format_name, duration))
-}
-
 pub(super) fn video_container_matches(mime_type: &str, format_name: &str) -> bool {
     match mime_type {
         "video/mp4" | "video/quicktime" => format_name
@@ -100,15 +63,6 @@ pub(super) fn video_container_matches(mime_type: &str, format_name: &str) -> boo
             .any(|name| matches!(name, "mov" | "mp4")),
         "video/webm" => format_name.split(',').any(|name| name == "webm"),
         _ => false,
-    }
-}
-
-pub(super) fn video_extension(mime_type: &str) -> Result<&'static str> {
-    match mime_type {
-        "video/mp4" => Ok("mp4"),
-        "video/quicktime" => Ok("mov"),
-        "video/webm" => Ok("webm"),
-        _ => bail!("Unsupported video MIME"),
     }
 }
 
@@ -129,10 +83,65 @@ pub(super) async fn update_processing(
     .await;
 }
 
-pub(super) async fn prepare_video_asset(
+async fn convert_video(
     pool: &Pool<Postgres>,
     session_id: &str,
-) -> Result<Option<(PreparedAsset, &'static str)>, SessionFailure> {
+    source: &Path,
+    destination: &Path,
+    copy_video: bool,
+    copy_audio: bool,
+    duration: Option<f64>,
+) -> Result<(), SessionFailure> {
+    let phase = if copy_video && copy_audio {
+        "再生用MP4にリマックス中"
+    } else {
+        "再生用MP4にエンコード中"
+    };
+    update_processing(pool, session_id, phase, 35).await;
+
+    let ffmpeg_error =
+        |error: std::io::Error| SessionFailure::retryable("ffmpeg_failed", error.to_string());
+    let mut child = playback_command(source, destination, copy_video, copy_audio)
+        .kill_on_drop(true)
+        .stdout(Stdio::piped())
+        .spawn()
+        .map_err(ffmpeg_error)?;
+    if let Some(stdout) = child.stdout.take() {
+        let mut lines = AsyncBufReader::new(stdout).lines();
+        let mut last_progress = 35;
+        while let Some(line) = lines.next_line().await.map_err(ffmpeg_error)? {
+            let Some(microseconds) = line
+                .strip_prefix("out_time_us=")
+                .and_then(|value| value.parse::<f64>().ok())
+            else {
+                continue;
+            };
+            let Some(duration) = duration else {
+                continue;
+            };
+            let progress = (35.0 + (microseconds / 1_000_000.0 / duration) * 50.0)
+                .round()
+                .clamp(35.0, 85.0) as i32;
+            if progress > last_progress {
+                last_progress = progress;
+                update_processing(pool, session_id, phase, progress).await;
+            }
+        }
+    }
+    let status = child.wait().await.map_err(ffmpeg_error)?;
+    if !status.success() {
+        return Err(SessionFailure::retryable(
+            "ffmpeg_failed",
+            format!("再生用MP4の生成に失敗しました（{status}）"),
+        ));
+    }
+    Ok(())
+}
+
+async fn prepare_video_asset(
+    pool: &Pool<Postgres>,
+    session_id: &str,
+) -> Result<Option<PreparedAsset>, SessionFailure> {
     let Some(VideoSource {
         part_paths,
         original_name,
@@ -143,122 +152,72 @@ pub(super) async fn prepare_video_asset(
         return Ok(None);
     };
     let asset_id = create_id();
-    let extension = video_extension(&mime_type)?;
-    let storage_key = format!("video/{asset_id}/source.{extension}");
+    let storage_key = format!("video/{asset_id}/playback.mp4");
     let final_path = CONFIG.data_dir.join("contents").join(&storage_key);
-    let result: Result<Option<(PreparedAsset, &'static str)>, SessionFailure> = async {
+    let asset_dir = final_path.parent().context("video asset parent")?;
+    let source_path = asset_dir.join(".upload-source");
+    let result = async {
         update_processing(pool, session_id, "動画を保存中", 5).await;
-        fs::create_dir_all(final_path.parent().context("video asset parent")?).await?;
-        // Join the uploaded chunks straight into the stored source while hashing them,
-        // so the video is written once and never read back only to be checked.
-        let (sha256, byte_size) = copy_files_hashed(part_paths, final_path.clone()).await?;
-        if sha256 != expected_sha256 {
+        fs::create_dir_all(asset_dir).await?;
+        let (source_sha256, source_size) =
+            copy_files_hashed(part_paths, source_path.clone()).await?;
+        if source_sha256 != expected_sha256 {
             return Err(anyhow!("Video SHA-256 mismatch").into());
         }
-        let byte_size = byte_size as i64;
 
         update_processing(pool, session_id, "動画を解析中", 10).await;
-        let (video_codec, audio_codec, format_name, duration) = probe_video(&final_path).await?;
-        if !video_container_matches(&mime_type, &format_name) {
+        let probe = probe_video(&source_path).await?;
+        if !video_container_matches(&mime_type, &probe.format.name) {
             return Err(SessionFailure::new(
                 "video_container_mismatch",
                 "動画のMIME typeと実際のコンテナ形式が一致しません",
             ));
         }
-        let hls_compatible = video_codec == "h264"
-            && audio_codec
-                .as_ref()
-                .is_none_or(|audio_codec| audio_codec == "aac");
-
-        let playback_mode = if hls_compatible {
-            update_processing(pool, session_id, "無劣化HLSを生成中", 35).await;
-            let hls_dir = final_path
-                .parent()
-                .context("video asset directory")?
-                .join("hls");
-            fs::create_dir_all(&hls_dir).await?;
-            let playlist = hls_dir.join("playlist.m3u8");
-            let mut child = tokio::process::Command::new("ffmpeg")
-                .args(["-y", "-loglevel", "error", "-i"])
-                .arg(&final_path)
-                .args([
-                    "-map",
-                    "0:v:0",
-                    "-map",
-                    "0:a:0?",
-                    "-c",
-                    "copy",
-                    "-f",
-                    "hls",
-                    "-hls_time",
-                    "5",
-                    "-hls_playlist_type",
-                    "vod",
-                    "-hls_segment_type",
-                    "fmp4",
-                    "-hls_fmp4_init_filename",
-                    "init.mp4",
-                    "-progress",
-                    "pipe:1",
-                    "-nostats",
-                ])
-                .arg(&playlist)
-                .kill_on_drop(true)
-                .stdout(Stdio::piped())
-                .spawn()
-                .map_err(|error| SessionFailure::retryable("ffmpeg_failed", error.to_string()))?;
-            if let Some(stdout) = child.stdout.take() {
-                let mut lines = AsyncBufReader::new(stdout).lines();
-                let mut last_progress = 35;
-                while let Some(line) = lines.next_line().await.map_err(|error| {
-                    SessionFailure::retryable("ffmpeg_failed", error.to_string())
-                })? {
-                    let Some(value) = line.strip_prefix("out_time_us=") else {
-                        continue;
-                    };
-                    let Some(microseconds) = value.parse::<f64>().ok() else {
-                        continue;
-                    };
-                    let Some(duration) = duration else {
-                        continue;
-                    };
-                    let progress = (35.0 + (microseconds / 1_000_000.0 / duration) * 50.0)
-                        .round()
-                        .clamp(35.0, 85.0) as i32;
-                    if progress > last_progress {
-                        last_progress = progress;
-                        update_processing(pool, session_id, "無劣化HLSを生成中", progress).await;
-                    }
-                }
-            }
-            let status = child
-                .wait()
-                .await
-                .map_err(|error| SessionFailure::retryable("ffmpeg_failed", error.to_string()))?;
-            if !status.success() {
-                return Err(SessionFailure::retryable(
-                    "ffmpeg_failed",
-                    format!("FFmpeg exited with status {:?}", status.code()),
-                ));
-            }
-            "hls"
+        let copy_video = probe
+            .video()
+            .context("Uploaded file has no video stream")?
+            .compatible_video();
+        let copy_audio = probe.audio().is_none_or(|audio| audio.compatible_audio());
+        let (sha256, byte_size) = if mime_type == "video/mp4"
+            && copy_video
+            && copy_audio
+            && probe.can_keep_mp4()
+            && has_front_index(&source_path).await?
+        {
+            fs::rename(&source_path, &final_path).await?;
+            (source_sha256, source_size)
         } else {
-            "direct"
+            // The input is already on disk. Estimate the extra space only for
+            // files that need conversion. Encoded output size can vary.
+            check_disk_space(0, source_size + source_size / 20).await?;
+            convert_video(
+                pool,
+                session_id,
+                &source_path,
+                &final_path,
+                copy_video,
+                copy_audio,
+                probe.format.duration(),
+            )
+            .await?;
+            let (sha256, byte_size) = (
+                hash_file(final_path.clone()).await?,
+                fs::metadata(&final_path).await?.len(),
+            );
+            fs::remove_file(&source_path).await?;
+            (sha256, byte_size)
         };
         update_processing(pool, session_id, "DBへ反映中", 90).await;
-        Ok(Some((
-            PreparedAsset {
-                id: asset_id,
-                kind: "video",
-                original_name,
-                mime_type,
-                byte_size,
-                sha256,
-                storage_key: storage_key.clone(),
-                path: final_path.clone(),
-            },
-            playback_mode,
-        )))
+        Ok(Some(PreparedAsset {
+            id: asset_id,
+            kind: "video",
+            original_name,
+            mime_type: "video/mp4".into(),
+            byte_size: byte_size as i64,
+            sha256,
+            storage_key: storage_key.clone(),
+            path: final_path.clone(),
+        }))
     }
     .await;
     if result.is_err() {
@@ -275,7 +234,7 @@ pub(super) async fn process_video_session(
     let prepared_thumbnail = match prepare_video_thumbnail(pool, session_id).await {
         Ok(thumbnail) => thumbnail,
         Err(error) => {
-            if let Some((asset, _)) = &prepared_video {
+            if let Some(asset) = &prepared_video {
                 remove_storage_key(&asset.storage_key).await;
             }
             return Err(error.into());
@@ -283,7 +242,7 @@ pub(super) async fn process_video_session(
     };
     let created_storage_keys = prepared_video
         .iter()
-        .map(|(asset, _)| asset.storage_key.clone())
+        .map(|asset| asset.storage_key.clone())
         .chain(
             prepared_thumbnail
                 .iter()
@@ -328,7 +287,7 @@ pub(super) async fn process_video_session(
             .collect::<Vec<_>>();
 
         let mut tx = pool.begin().await?;
-        if let Some((asset, _)) = &prepared_video {
+        if let Some(asset) = &prepared_video {
             insert_asset(&mut tx, asset).await?;
         }
         if let Some(asset) = &prepared_thumbnail {
@@ -344,16 +303,15 @@ pub(super) async fn process_video_session(
             &description,
         )
         .await?;
-        if let Some((asset, playback_mode)) = &prepared_video {
+        if let Some(asset) = &prepared_video {
             sqlx::query(
-                "INSERT INTO content_video_table (content_id, asset_id, playback_mode)
-                 VALUES ($1, $2, $3::video_playback_mode)
+                "INSERT INTO content_video_table (content_id, asset_id)
+                 VALUES ($1, $2)
                  ON CONFLICT (content_id) DO UPDATE
-                 SET asset_id = EXCLUDED.asset_id, playback_mode = EXCLUDED.playback_mode",
+                 SET asset_id = EXCLUDED.asset_id",
             )
             .bind(&content_id)
             .bind(&asset.id)
-            .bind(playback_mode)
             .execute(&mut *tx)
             .await?;
         }

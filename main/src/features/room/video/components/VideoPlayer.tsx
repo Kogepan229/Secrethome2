@@ -1,12 +1,9 @@
 "use client";
 
-import Hls from "hls.js";
 import { type KeyboardEvent, type ReactNode, type RefObject, useCallback, useEffect, useId, useRef, useState } from "react";
 
 type Props = {
   src?: string;
-  playbackMode?: "hls" | "direct";
-  originalUrl?: string;
   label: string;
   videoRef?: RefObject<HTMLVideoElement | null>;
 };
@@ -49,7 +46,7 @@ function formatTime(time: number) {
   return parts.join(":");
 }
 
-export function VideoPlayer({ src, playbackMode = "direct", originalUrl, label, videoRef }: Props) {
+export function VideoPlayer({ src, label, videoRef }: Props) {
   const container = useRef<HTMLFieldSetElement>(null);
   const internalRef = useRef<HTMLVideoElement>(null);
   const ref = videoRef ?? internalRef;
@@ -113,62 +110,25 @@ export function VideoPlayer({ src, playbackMode = "direct", originalUrl, label, 
     setDuration(0);
     if (!video || !src) return;
 
-    let hls: Hls | undefined;
-    let usingOriginal = playbackMode === "direct";
-    let resumeFrom: { time: number; playing: boolean } | undefined;
-
-    function restorePosition() {
-      if (!resumeFrom || !video) return;
-      const { time, playing } = resumeFrom;
-      resumeFrom = undefined;
-      if (time > 0 && Number.isFinite(video.duration)) video.currentTime = Math.min(time, video.duration);
-      if (playing) void startPlayback(video);
-    }
-
     function handlePlaybackError() {
       playAttempt.current++;
       setPlaybackStartError(undefined);
-      if (video && !usingOriginal && originalUrl && originalUrl !== src) {
-        usingOriginal = true;
-        resumeFrom = { time: video.currentTime, playing: !video.paused && !video.ended };
-        hls?.destroy();
-        hls = undefined;
-        video.src = originalUrl;
-        video.load();
-        return;
-      }
       setReady(false);
       setPlaying(false);
       setFailed(true);
     }
 
     video.addEventListener("error", handlePlaybackError);
-    video.addEventListener("loadedmetadata", restorePosition);
-    if (playbackMode === "hls" && !video.canPlayType("application/vnd.apple.mpegurl")) {
-      if (Hls.isSupported()) {
-        hls = new Hls();
-        hls.on(Hls.Events.ERROR, (_event, error) => {
-          if (error.fatal) handlePlaybackError();
-        });
-        hls.attachMedia(video);
-        hls.loadSource(src);
-      } else {
-        handlePlaybackError();
-      }
-    } else {
-      video.src = src;
-      video.load();
-    }
+    video.src = src;
+    video.load();
 
     return () => {
       playAttempt.current++;
       video.removeEventListener("error", handlePlaybackError);
-      video.removeEventListener("loadedmetadata", restorePosition);
-      hls?.destroy();
       video.removeAttribute("src");
       video.load();
     };
-  }, [originalUrl, playbackMode, ref, src, startPlayback]);
+  }, [ref, src]);
 
   useEffect(() => {
     function onFullscreenChange() {

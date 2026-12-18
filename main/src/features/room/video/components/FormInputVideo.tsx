@@ -10,19 +10,10 @@ type FormInputVideoProps = {
   videoField: FieldMetadata;
   thumbnailField: FieldMetadata;
   initialVideoUrl?: string;
-  initialVideoMode?: "hls" | "direct";
-  initialOriginalVideoUrl?: string;
   initialThumbnailUrl?: string;
 };
 
-export function FormInputVideo({
-  videoField,
-  thumbnailField,
-  initialVideoUrl,
-  initialVideoMode,
-  initialOriginalVideoUrl,
-  initialThumbnailUrl,
-}: FormInputVideoProps) {
+export function FormInputVideo({ videoField, thumbnailField, initialVideoUrl, initialThumbnailUrl }: FormInputVideoProps) {
   const [selectedVideoUrl, setSelectedVideoUrl] = useState<string>();
   const [selectedThumbnailUrl, setSelectedThumbnailUrl] = useState<string>();
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -83,13 +74,7 @@ export function FormInputVideo({
         />
         <ErrorMessage message={videoField.errors} />
         <div className="mt-2 overflow-hidden rounded-lg">
-          <VideoPlayer
-            src={selectedVideoUrl ?? initialVideoUrl}
-            playbackMode={selectedVideoUrl ? "direct" : initialVideoMode}
-            originalUrl={selectedVideoUrl ? undefined : initialOriginalVideoUrl}
-            label="動画プレビュー"
-            videoRef={videoRef}
-          />
+          <VideoPlayer src={selectedVideoUrl ?? initialVideoUrl} label="動画プレビュー" videoRef={videoRef} />
         </div>
       </div>
       <div className={formStyles.wrapper()}>

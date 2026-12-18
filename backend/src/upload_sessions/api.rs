@@ -129,14 +129,9 @@ pub async fn create_upload_session_handler(
             "セッション全体のファイルサイズが2 GiBを超えています",
         ));
     }
-    let video_bytes = parts
-        .iter()
-        .filter(|part| part.kind == "video_chunk")
-        .map(|part| part.expected_size)
-        .sum();
     check_disk_space(
         expected_bytes,
-        processing_media_bytes(media_type, expected_bytes, video_bytes),
+        processing_media_bytes(media_type, expected_bytes),
     )
     .await
     .map_err(UploadApiError::storage)?;

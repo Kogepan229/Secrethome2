@@ -6,8 +6,6 @@ export async function getVideoInfo(contentId: string) {
   return (
     await db
       .select({
-        assetId: contentVideoTable.assetId,
-        playbackMode: contentVideoTable.playbackMode,
         storageKey: mediaAssetsTable.storageKey,
         originalName: mediaAssetsTable.originalName,
       })

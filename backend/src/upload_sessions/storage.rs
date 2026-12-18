@@ -23,12 +23,12 @@ pub(super) fn session_part_path(session_id: &str, part_id: &str) -> PathBuf {
     session_root().join(session_id).join(part_id)
 }
 
-pub(super) fn processing_media_bytes(media_type: &str, input_bytes: u64, video_bytes: u64) -> u64 {
-    // Allow for the generated WebP and HLS metadata. Until FFprobe runs, assume a
-    // new video needs both its original and an HLS copy.
+pub(super) fn processing_media_bytes(media_type: &str, input_bytes: u64) -> u64 {
+    // Allow for generated WebP files. Space for MP4 conversion is checked
+    // after probing, since an already-compatible MP4 is stored as-is.
     const GENERATED_FILE_ALLOWANCE: u64 = 16 * 1024 * 1024;
     if media_type == "image" || input_bytes > 0 {
-        input_bytes + video_bytes + video_bytes / 20 + GENERATED_FILE_ALLOWANCE
+        input_bytes + GENERATED_FILE_ALLOWANCE
     } else {
         0
     }

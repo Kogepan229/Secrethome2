@@ -9,18 +9,15 @@ import { FormInputText } from "@/components/form/FormInputText";
 import { FormInputTextArea } from "@/components/form/FormInputTextArea";
 import { FormSubmitCalcel } from "@/components/form/FormSubmitCancel";
 import { MessageModal } from "@/components/MessageModal";
-import { getContentPageUrl, getThumbnailUrl } from "@/utils/urls";
+import { getContentPageUrl, getMediaAssetUrl, getThumbnailUrl } from "@/utils/urls";
 import { FormTag } from "../../common/components/FormTag";
 import { useUploadSession } from "../../common/hooks/useUploadSession";
 import type { TagGroupSchema, TagSchema } from "../../common/schema";
 import { describeFile, describeVideoFile, getVideoPartSources } from "../../common/utils/uploadSession";
 import { type UpdateVideoContentSchema, updateVideoContentInfoSchema, updateVideoContentSchema } from "../schema";
-import { getOriginalVideoUrl, getVideoPlaybackUrl } from "../utils/videoUrl";
 import { FormInputVideo } from "./FormInputVideo";
 
 type inititlValue = Omit<UpdateVideoContentSchema, "video" | "thumbnail"> & {
-  videoId: string | null;
-  videoPlaybackMode: "hls" | "direct" | null;
   videoStorageKey: string | null;
   thumbnailId: string | null;
 };
@@ -33,13 +30,7 @@ export type VideoUpdateFormProps = {
 };
 
 export function VideoUpdateForm(props: VideoUpdateFormProps) {
-  const {
-    videoId: initialVideoId,
-    videoPlaybackMode,
-    videoStorageKey,
-    thumbnailId: initialThumbnailId,
-    ...inititlValue
-  } = props.initialValue;
+  const { videoStorageKey, thumbnailId: initialThumbnailId, ...inititlValue } = props.initialValue;
 
   const { isUploading, isQueued, uploadError, progressBar, startUpload } = useUploadSession();
   const [selectedTagList, setSelectedTagList] = useState<TagSchema[]>(props.initialTags);
@@ -91,13 +82,7 @@ export function VideoUpdateForm(props: VideoUpdateFormProps) {
         <FormInputVideo
           videoField={fields.video}
           thumbnailField={fields.thumbnail}
-          initialVideoUrl={
-            initialVideoId && videoPlaybackMode && videoStorageKey
-              ? getVideoPlaybackUrl({ assetId: initialVideoId, playbackMode: videoPlaybackMode, storageKey: videoStorageKey })
-              : undefined
-          }
-          initialVideoMode={videoPlaybackMode ?? undefined}
-          initialOriginalVideoUrl={videoStorageKey ? getOriginalVideoUrl(videoStorageKey) : undefined}
+          initialVideoUrl={videoStorageKey ? getMediaAssetUrl(videoStorageKey) : undefined}
           initialThumbnailUrl={initialThumbnailId ? getThumbnailUrl(initialThumbnailId) : undefined}
         />
         <FormHidden field={fields.id} />

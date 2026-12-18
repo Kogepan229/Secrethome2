@@ -20,9 +20,7 @@ pub(super) async fn process_session(
         "UPDATE upload_sessions
          SET state = 'processing', phase = '処理を開始', processing_progress = 1, updated_at = now()
          WHERE id = $1 AND state = 'queued'
-         RETURNING media_type::text AS media_type, expected_bytes,
-             (SELECT COALESCE(SUM(p.expected_size), 0)::bigint FROM upload_parts p
-              WHERE p.session_id = upload_sessions.id AND p.kind = 'video_chunk') AS video_bytes",
+         RETURNING media_type::text AS media_type, expected_bytes",
     )
     .bind(session_id)
     .fetch_optional(pool)
@@ -32,14 +30,9 @@ pub(super) async fn process_session(
     };
     let media_type: String = row.get("media_type");
     let input_bytes = row.get::<i64, _>("expected_bytes") as u64;
-    let video_bytes = row.get::<i64, _>("video_bytes") as u64;
     // The uploaded parts are already on disk and processing writes only to the
     // media store, so no further temporary space is needed.
-    check_disk_space(
-        0,
-        processing_media_bytes(&media_type, input_bytes, video_bytes),
-    )
-    .await?;
+    check_disk_space(0, processing_media_bytes(&media_type, input_bytes)).await?;
     match media_type.as_str() {
         "video" => process_video_session(pool, session_id).await,
         "image" => {

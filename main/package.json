@@ -24,7 +24,6 @@
     "drizzle-orm": "0.45.4",
     "drizzle-zod": "0.8.3",
     "hash-wasm": "^4.13.0",
-    "hls.js": "^1.7.5",
     "ky": "^2.3.0",
     "linkify-react": "^4.4.0",
     "linkifyjs": "^4.4.0",

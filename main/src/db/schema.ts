@@ -137,7 +137,6 @@ export const contentTagsTable = pgTable(
   (t) => [primaryKey({ columns: [t.contentId, t.tagId] }), unique().on(t.contentId, t.order)],
 );
 
-export const videoPlaybackModeEnum = pgEnum("video_playback_mode", ["hls", "direct"]);
 export const contentVideoTable = pgTable("content_video_table", {
   contentId: text("content_id")
     .primaryKey()
@@ -147,7 +146,6 @@ export const contentVideoTable = pgTable("content_video_table", {
     .references(() => mediaAssetsTable.id)
     .unique()
     .notNull(),
-  playbackMode: videoPlaybackModeEnum("playback_mode").notNull(),
 });
 
 export const contentImagesTable = pgTable(

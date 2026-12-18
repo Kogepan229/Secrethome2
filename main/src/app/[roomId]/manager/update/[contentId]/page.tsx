@@ -54,8 +54,6 @@ export default async function UpdatePage({ params }: PageProps<"/[roomId]/manage
             id: contentId,
             title: content.title,
             description: content.description,
-            videoId: video?.assetId ?? null,
-            videoPlaybackMode: video?.playbackMode ?? null,
             videoStorageKey: video?.storageKey ?? null,
             thumbnailId: content.thumbnailId,
           }}

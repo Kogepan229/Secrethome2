@@ -11,6 +11,7 @@ mod storage;
 mod tests;
 mod validation;
 mod video;
+mod video_mp4;
 mod worker;
 
 pub use api::{
