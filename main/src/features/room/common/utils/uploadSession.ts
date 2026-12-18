@@ -2,7 +2,7 @@ import { createSHA256 } from "hash-wasm";
 import { HTTPError } from "ky";
 import { fileApi, getFileApiUrl } from "@/utils/api";
 
-export const VIDEO_CHUNK_SIZE = 2 * 1024 * 1024;
+export const VIDEO_CHUNK_SIZE = 8 * 1024 * 1024;
 const UPLOAD_CONCURRENCY = 5;
 
 export type UploadOperation = "create" | "update";

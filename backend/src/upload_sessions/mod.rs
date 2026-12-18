@@ -21,7 +21,7 @@ pub use api::{
 };
 pub use worker::{recover_interrupted_sessions, start_upload_session_worker};
 
-const VIDEO_CHUNK_SIZE: u64 = 2 * 1024 * 1024;
+const VIDEO_CHUNK_SIZE: u64 = 8 * 1024 * 1024;
 const MAX_UPLOAD_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 const SESSION_TTL_HOURS: i32 = 24;
 

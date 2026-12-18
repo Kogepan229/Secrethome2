@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
-import { setImmediate } from "node:timers/promises";
+import { createHash } from "node:crypto";
 import { afterEach, beforeEach, test } from "node:test";
-import { type PartSource, uploadSessionParts } from "../src/features/room/common/utils/uploadSession";
+import { setImmediate } from "node:timers/promises";
+import {
+  describeVideoFile,
+  getVideoPartSources,
+  type PartSource,
+  uploadSessionParts,
+} from "../src/features/room/common/utils/uploadSession";
 
 class UploadRequest {
   static sent: UploadRequest[] = [];
@@ -54,6 +60,43 @@ const sources: PartSource[] = Array.from({ length: 10 }, (_, index) => ({
   part: { id: `part${index}`, kind: "video_chunk", index, clientId: "video", expectedSize: 1 },
   data: new Blob(["x"]),
 }));
+
+test("video hashing and slicing agree on the 8 MiB chunk boundary", async () => {
+  const first = new Uint8Array(8 * 1024 * 1024).fill(0x61);
+  const remainder = new Uint8Array([0x62]);
+  const video = new File([first, remainder], "video.mp4", { type: "video/mp4" });
+  const descriptor = await describeVideoFile(video);
+  const uploadParts = getVideoPartSources(
+    {
+      id: "session",
+      contentId: "content",
+      state: "uploading",
+      expiresAt: "",
+      parts: [first, remainder].map((bytes, index) => ({
+        id: `part${index}`,
+        kind: "video_chunk",
+        index,
+        clientId: "video",
+        expectedSize: bytes.length,
+      })),
+    },
+    video,
+  );
+
+  assert.equal(descriptor.sha256, createHash("sha256").update(first).update(remainder).digest("hex"));
+  const uploadedHashes = await Promise.all(
+    uploadParts.map(async ({ data }) =>
+      createHash("sha256")
+        .update(await data.bytes())
+        .digest("hex"),
+    ),
+  );
+  assert.deepEqual(
+    uploadParts.map(({ data }) => data.size),
+    [first.length, remainder.length],
+  );
+  assert.deepEqual(uploadedHashes, descriptor.partSha256);
+});
 
 test("a failed part stops new work and aborts all in-flight requests before rejecting", async () => {
   const progress: number[] = [];

@@ -57,17 +57,18 @@ fn description_is_trimmed_and_empty_becomes_null() {
 }
 
 #[test]
-fn video_chunk_count_uses_two_mebibyte_parts() {
+fn video_parts_use_eight_mebibyte_chunks_and_keep_the_remainder() {
+    let chunk_size = 8 * 1024 * 1024;
     let source = FileDescriptor {
         name: "video.mp4".into(),
         mime_type: "video/mp4".into(),
-        size: VIDEO_CHUNK_SIZE + 1,
+        size: chunk_size + 1,
         sha256: "a".repeat(64),
         part_sha256: Some(vec!["b".repeat(64), "c".repeat(64)]),
     };
     let parts = build_video_parts(UploadOperation::Update, &Some(source), &None).unwrap();
     assert_eq!(parts.len(), 2);
-    assert_eq!(parts[0].expected_size, VIDEO_CHUNK_SIZE);
+    assert_eq!(parts[0].expected_size, chunk_size);
     assert_eq!(parts[1].expected_size, 1);
 }
 
