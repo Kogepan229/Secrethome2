@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 FROM node:26-bookworm-slim AS builder
 
 RUN npm install --global pnpm@10.32.1
@@ -6,7 +7,8 @@ WORKDIR /app
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY main/package.json ./main/package.json
-RUN pnpm install --frozen-lockfile
+RUN --mount=type=cache,id=secrethome-pnpm-main,target=/pnpm/store,sharing=locked \
+    pnpm install --frozen-lockfile --store-dir=/pnpm/store
 
 COPY main ./main
 

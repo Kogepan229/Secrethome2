@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 FROM node:26
 WORKDIR /secrethome
 
@@ -8,4 +9,6 @@ RUN apt-get update && \
 COPY ./package.json ./pnpm-lock.yaml ./pnpm-workspace.yaml ./
 COPY ./main/package.json ./main/
 
-RUN npm install --global "$(node -p 'require("./package.json").packageManager')" && pnpm install
+RUN --mount=type=cache,id=secrethome-pnpm-dev,target=/root/.local/share/pnpm/store,sharing=locked \
+    npm install --global "$(node -p 'require("./package.json").packageManager')" \
+    && pnpm install
