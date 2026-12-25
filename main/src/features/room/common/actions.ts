@@ -4,7 +4,8 @@ import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/db/db";
-import { roomsTable, tagsTable } from "@/db/schema";
+import { tagsTable } from "@/db/schema";
+import { optionalInternalApi } from "@/utils/internalApi";
 import { accessRoomSchema } from "./schema";
 
 export async function accessRoomAction(_prev: unknown, formData: FormData) {
@@ -15,11 +16,11 @@ export async function accessRoomAction(_prev: unknown, formData: FormData) {
 
   let roomId: string;
   try {
-    const data = await db.select({ id: roomsTable.id }).from(roomsTable).where(eq(roomsTable.accessKey, submission.value.accessKey));
-    if (data.length !== 1) {
+    const room = await optionalInternalApi<{ id: string }>("/room-access", { method: "POST", body: submission.value });
+    if (!room) {
       return submission.reply({ fieldErrors: { accessKey: ["キーが間違っています"] } });
     }
-    roomId = data[0].id;
+    roomId = room.id;
   } catch (e) {
     console.error(e);
     return submission.reply({ formErrors: ["不明なエラーが発生しました"] });

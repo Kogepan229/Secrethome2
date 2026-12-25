@@ -1,9 +1,6 @@
 "use server";
 import { parseWithZod } from "@conform-to/zod/v4";
-import { eq } from "drizzle-orm";
-import { DatabaseError } from "pg";
-import { db } from "@/db/db";
-import { roomsTable } from "@/db/schema";
+import { InternalApiError, internalApi } from "@/utils/internalApi";
 import { createRoomSchema, updateRoomSchema } from "./schema";
 
 export async function createRoomAction(_prev: unknown, formData: FormData) {
@@ -13,14 +10,14 @@ export async function createRoomAction(_prev: unknown, formData: FormData) {
   }
 
   try {
-    await db.insert(roomsTable).values(submission.value);
+    await internalApi<void>("/admin/rooms", { method: "POST", body: submission.value });
     return submission.reply();
   } catch (e) {
-    if (e instanceof DatabaseError) {
-      if (e.constraint === "rooms_pkey") {
+    if (e instanceof InternalApiError) {
+      if (e.code === "roomId") {
         return submission.reply({ fieldErrors: { id: ["指定されたIDは既に使用されています"] } });
       }
-      if (e.constraint === "rooms_access_key_unique") {
+      if (e.code === "accessKey") {
         return submission.reply({ fieldErrors: { accessKey: ["指定されたキーは既に使用されています"] } });
       }
     }
@@ -36,12 +33,16 @@ export async function updateRoomAction(_prev: unknown, formData: FormData) {
   }
 
   try {
-    console.log(submission.value);
-    await db.update(roomsTable).set(submission.value).where(eq(roomsTable.id, submission.value.id!));
+    const { id, ...fields } = submission.value;
+    await internalApi<void>(`/admin/rooms/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      body: { ...fields, updateDescription: fields.description !== undefined },
+    });
     return submission.reply();
   } catch (e) {
-    if (e instanceof DatabaseError) {
-      if (e.constraint === "rooms_access_key_unique") {
+    if (e instanceof InternalApiError) {
+      if (e.status === 404) return submission.reply();
+      if (e.code === "accessKey") {
         return submission.reply({ fieldErrors: { accessKey: ["指定されたキーは既に使用されています"] } });
       }
     }

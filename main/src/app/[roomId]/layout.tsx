@@ -1,7 +1,5 @@
-import { eq } from "drizzle-orm";
 import { RoomHeader } from "@/components/RoomHeader";
-import { db } from "@/db/db";
-import { roomsTable } from "@/db/schema";
+import { getRoomHeader } from "@/features/room/common/utils/rooms";
 
 export default async function RootLayout({
   children,
@@ -10,11 +8,7 @@ export default async function RootLayout({
   children: React.ReactNode;
   params: Promise<{ roomId: string }>;
 }>) {
-  const result = await db
-    .select()
-    .from(roomsTable)
-    .where(eq(roomsTable.id, (await params).roomId));
-  const room = result.at(0);
+  const room = await getRoomHeader((await params).roomId);
 
   if (!room) {
     return <p className="my-16 text-center text-disabled-gray">ルームが見つかりません</p>;

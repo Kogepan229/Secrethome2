@@ -1,9 +1,10 @@
-import { eq } from "drizzle-orm";
-import { db } from "@/db/db";
-import { roomsTable } from "@/db/schema";
+import { optionalInternalApi } from "@/utils/internalApi";
 import type { RoomType } from "../types";
 
-export async function getRoomType(roomId: string): Promise<RoomType | undefined> {
-  const rooms = await db.select({ roomType: roomsTable.roomType }).from(roomsTable).where(eq(roomsTable.id, roomId));
-  return rooms.at(0)?.roomType;
+export function getRoomHeader(roomId: string) {
+  return optionalInternalApi<{ id: string; name: string; roomType: RoomType }>(`/rooms/${encodeURIComponent(roomId)}/header`);
+}
+
+export async function getRoomType(roomId: string) {
+  return (await getRoomHeader(roomId))?.roomType;
 }

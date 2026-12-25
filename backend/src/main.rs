@@ -19,7 +19,9 @@ mod config;
 mod contents;
 mod error;
 mod filehash;
+mod internal;
 mod middleware;
+mod rooms;
 mod upload_sessions;
 
 #[actix_web::main]
@@ -57,6 +59,7 @@ async fn main() -> std::io::Result<()> {
             .wrap(from_fn(log_internal_error))
             .app_data(web::Data::new(db_pool.clone()))
             .app_data(queue_ready.clone())
+            .configure(rooms::configure)
             .service(contents::list_contents)
             .service(contents::list_contents_tag_counts)
             .service(contents::get_content_detail)

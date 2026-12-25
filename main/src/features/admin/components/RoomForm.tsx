@@ -12,10 +12,10 @@ import { FormSelect } from "@/components/form/FormSelect";
 import { FormSubmitCalcel } from "@/components/form/FormSubmitCancel";
 import { MessageModal } from "@/components/MessageModal";
 import { createRoomAction, updateRoomAction } from "../actions";
-import { createRoomSchema, type UpdateRoomSchema, updateRoomSchema } from "../schema";
+import { type CreateRoomSchema, createRoomSchema, type UpdateRoomSchema, updateRoomSchema } from "../schema";
 
 export type RoomFormProps = {
-  initialValue?: UpdateRoomSchema;
+  initialValue?: UpdateRoomSchema & Pick<CreateRoomSchema, "roomType">;
   backText: string;
   backUrl: string;
   submitText: string;
@@ -25,7 +25,7 @@ export type RoomFormProps = {
 export function RoomForm(props: RoomFormProps) {
   const isUpdate = props.initialValue !== undefined;
   const [lastResult, action] = useActionState(isUpdate ? updateRoomAction : createRoomAction, undefined);
-  const [form, fields] = useForm({
+  const [form, fields] = useForm<UpdateRoomSchema & Partial<Pick<CreateRoomSchema, "roomType">>>({
     lastResult,
     onValidate({ formData }) {
       return parseWithZod(formData, { schema: isUpdate ? updateRoomSchema : createRoomSchema });

@@ -1,12 +1,11 @@
 "use server";
 import Link from "next/link";
 import { connection } from "next/server";
-import { db } from "@/db/db";
-import { roomsTable } from "@/db/schema";
+import { internalApi } from "@/utils/internalApi";
 
 export async function RoomList() {
   await connection();
-  const rooms = await db.select().from(roomsTable).orderBy(roomsTable.createdAt);
+  const rooms = await internalApi<{ id: string; name: string; roomType: string; accessKey: string }[]>("/admin/rooms");
   const roomList = rooms.map((room) => {
     return (
       <li key={room.id} className="[&+&]:border-t [&+&]:border-border-light-gray">
