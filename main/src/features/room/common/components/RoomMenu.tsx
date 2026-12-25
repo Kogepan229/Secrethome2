@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { type MouseEvent, type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 
 const menuId = "room-navigation-menu";
 
@@ -44,14 +44,8 @@ export function RoomMenu({ roomId, children }: { roomId: string; children: React
     return () => desktop.removeEventListener("change", closeOnDesktop);
   }, []);
 
-  function closeOnSelection(event: MouseEvent<HTMLDialogElement>) {
-    const target = event.target;
-    if (!(target instanceof Element)) return;
-    if (target === event.currentTarget) {
-      event.currentTarget.close();
-    } else if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && target.closest("a[href]")) {
-      event.currentTarget.close();
-    }
+  function closeMenu() {
+    ref.current?.close();
   }
 
   return (
@@ -59,7 +53,9 @@ export function RoomMenu({ roomId, children }: { roomId: string; children: React
       ref={ref}
       id={menuId}
       aria-labelledby={`${menuId}-title`}
-      onClick={closeOnSelection}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) closeMenu();
+      }}
       className="fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-[min(20rem,85vw)] max-w-none -translate-x-full overflow-y-auto overscroll-contain border-none bg-white p-0 text-black-primary shadow-xl transition-[translate,display,overlay] transition-discrete duration-200 open:translate-x-0 backdrop:bg-black/50 motion-reduce:transition-none starting:open:-translate-x-full md:hidden"
     >
       <div className="min-h-full">
@@ -70,7 +66,7 @@ export function RoomMenu({ roomId, children }: { roomId: string; children: React
           <button
             type="button"
             aria-label="ルームメニューを閉じる"
-            onClick={() => ref.current?.close()}
+            onClick={closeMenu}
             className="-mr-2 grid size-11 place-items-center rounded-lg transition-colors hover:bg-hover-primary"
           >
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="size-6">
@@ -81,12 +77,14 @@ export function RoomMenu({ roomId, children }: { roomId: string; children: React
         <nav aria-label="ルーム内の移動" className="border-b border-border-light-gray py-1.5">
           <Link
             href={`/${roomId}/contents`}
+            onNavigate={closeMenu}
             className="mx-1.5 flex min-h-11 items-center rounded-md px-2.5 transition-colors hover:bg-hover-gray"
           >
             すべてのコンテンツ
           </Link>
           <Link
             href={`/${roomId}/manager`}
+            onNavigate={closeMenu}
             className="mx-1.5 flex min-h-11 items-center rounded-md px-2.5 transition-colors hover:bg-hover-gray"
           >
             管理
