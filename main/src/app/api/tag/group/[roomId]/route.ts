@@ -1,12 +1,10 @@
-import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { db } from "@/db/db";
-import { tagGroupsTable } from "@/db/schema";
+import { getTagGroupsInRoom } from "@/features/room/tag/utils/tag";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ roomId: string }> }) {
   const { roomId } = await params;
 
-  const groups = await db.select().from(tagGroupsTable).where(eq(tagGroupsTable.roomId, roomId));
+  const groups = await getTagGroupsInRoom(roomId);
 
   return NextResponse.json(groups);
 }

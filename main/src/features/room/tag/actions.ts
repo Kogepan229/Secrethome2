@@ -1,16 +1,12 @@
 "use server";
 import type { SubmissionResult } from "@conform-to/react";
 import { parseWithZod } from "@conform-to/zod/v4";
-import { and, DrizzleQueryError, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { DatabaseError } from "pg";
-import { db } from "@/db/db";
-import { tagGroupsTable, tagsTable } from "@/db/schema";
+import { InternalApiError, internalApi } from "@/utils/internalApi";
 import { createTagGroupSchema, createTagSchema, editTagSchema, updateTagGroupSchema } from "./schema";
 
 function isDuplicateTagGroupName(error: unknown) {
-  const cause = error instanceof DrizzleQueryError ? error.cause : error;
-  return cause instanceof DatabaseError && cause.constraint === "tag_groups_room_id_name_unique";
+  return error instanceof InternalApiError && error.code === "tagGroupName";
 }
 
 export async function createTagGroupAction(_prev: unknown, formData: FormData): Promise<SubmissionResult<string[]>> {
@@ -20,7 +16,8 @@ export async function createTagGroupAction(_prev: unknown, formData: FormData): 
   }
 
   try {
-    await db.insert(tagGroupsTable).values(submission.value);
+    const { roomId, ...fields } = submission.value;
+    await internalApi<void>(`/rooms/${encodeURIComponent(roomId)}/tag-groups`, { method: "POST", body: fields });
   } catch (e) {
     if (isDuplicateTagGroupName(e)) {
       return submission.reply({ fieldErrors: { name: ["指定されたタググループ名は既に使用されています"] } });
@@ -40,15 +37,14 @@ export async function updateTagGroupAction(_prev: unknown, formData: FormData): 
 
   const { id, roomId, name, description } = submission.value;
   try {
-    const [updated] = await db
-      .update(tagGroupsTable)
-      .set({ name, description })
-      .where(and(eq(tagGroupsTable.id, id), eq(tagGroupsTable.roomId, roomId)))
-      .returning({ id: tagGroupsTable.id });
-    if (!updated) {
+    await internalApi<void>(`/rooms/${encodeURIComponent(roomId)}/tag-groups/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      body: { name, description },
+    });
+  } catch (e) {
+    if (e instanceof InternalApiError && e.status === 404) {
       return submission.reply({ formErrors: ["タググループが見つかりません"] });
     }
-  } catch (e) {
     if (isDuplicateTagGroupName(e)) {
       return submission.reply({ fieldErrors: { name: ["指定されたタググループ名は既に使用されています"] } });
     }
@@ -67,12 +63,12 @@ export async function createTagAction(_prev: unknown, formData: FormData): Promi
   }
 
   try {
-    await db.insert(tagsTable).values(submission.value);
-    // return submission.reply({ resetForm: true });
+    const { groupId, name } = submission.value;
+    await internalApi<void>(`/tag-groups/${encodeURIComponent(groupId)}/tags`, { method: "POST", body: { name } });
     return submission.reply();
   } catch (e) {
-    if (e instanceof DatabaseError) {
-      if (e.constraint === "tags_group_id_name_unique") {
+    if (e instanceof InternalApiError) {
+      if (e.code === "tagName") {
         return submission.reply({ fieldErrors: { name: ["指定されたタグ名は既に使用されています"] } });
       }
     }
@@ -88,11 +84,13 @@ export async function editTagAction(_prev: unknown, formData: FormData): Promise
   }
 
   try {
-    await db.update(tagsTable).set(submission.value).where(eq(tagsTable.id, submission.value.id));
+    const { id, name } = submission.value;
+    await internalApi<void>(`/tags/${encodeURIComponent(id)}`, { method: "PUT", body: { name } });
     return submission.reply();
   } catch (e) {
-    if (e instanceof DatabaseError) {
-      if (e.constraint === "tags_group_id_name_unique") {
+    if (e instanceof InternalApiError) {
+      if (e.status === 404) return submission.reply();
+      if (e.code === "tagName") {
         return submission.reply({ fieldErrors: { name: ["指定されたタグ名は既に使用されています"] } });
       }
     }

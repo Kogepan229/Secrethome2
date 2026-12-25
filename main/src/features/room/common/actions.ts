@@ -1,11 +1,8 @@
 "use server";
 import { parseWithZod } from "@conform-to/zod/v4";
-import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { db } from "@/db/db";
-import { tagsTable } from "@/db/schema";
-import { optionalInternalApi } from "@/utils/internalApi";
+import { internalApi, optionalInternalApi } from "@/utils/internalApi";
 import { accessRoomSchema } from "./schema";
 
 export async function accessRoomAction(_prev: unknown, formData: FormData) {
@@ -30,13 +27,11 @@ export async function accessRoomAction(_prev: unknown, formData: FormData) {
 }
 
 export async function deleteTag(id: string) {
-  console.log("ddd");
   const parsed = await z.string().safeParseAsync(id);
-  console.log(parsed);
   if (!parsed.success) return false;
 
   try {
-    await db.delete(tagsTable).where(eq(tagsTable.id, parsed.data));
+    await internalApi<void>(`/tags/${encodeURIComponent(parsed.data)}`, { method: "DELETE" });
   } catch (e) {
     console.error(e);
     return false;

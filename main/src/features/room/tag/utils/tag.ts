@@ -1,17 +1,20 @@
-import { eq, getTableColumns } from "drizzle-orm";
-import { db } from "@/db/db";
-import { contentTagsTable, tagGroupsTable, tagsTable } from "@/db/schema";
-import type { TagSchema } from "../../common/schema";
+import { internalApi, optionalInternalApi } from "@/utils/internalApi";
+import type { TagGroupSchema, TagSchema, TagWithCountSchema } from "../../common/schema";
 
-export async function getTagGroupsInRoom(roomId: string) {
-  return db.select().from(tagGroupsTable).where(eq(tagGroupsTable.roomId, roomId)).orderBy(tagGroupsTable.order);
+export function getTagGroupsInRoom(roomId: string) {
+  return internalApi<TagGroupSchema[]>(`/rooms/${encodeURIComponent(roomId)}/tag-groups`);
 }
 
-export async function getContentTags(contentId: string): Promise<TagSchema[]> {
-  const tags = await db
-    .select(getTableColumns(tagsTable))
-    .from(contentTagsTable)
-    .innerJoin(tagsTable, eq(contentTagsTable.tagId, tagsTable.id))
-    .where(eq(contentTagsTable.contentId, contentId));
-  return tags;
+export function getTagGroup(roomId: string, groupId: string) {
+  return optionalInternalApi<Pick<TagGroupSchema, "id" | "roomId" | "name" | "description">>(
+    `/rooms/${encodeURIComponent(roomId)}/tag-groups/${encodeURIComponent(groupId)}`,
+  );
+}
+
+export function getTagsInGroup(groupId: string) {
+  return internalApi<TagSchema[]>(`/tag-groups/${encodeURIComponent(groupId)}/tags`);
+}
+
+export function getTagsInGroupWithCounts(groupId: string) {
+  return internalApi<TagWithCountSchema[]>(`/tag-groups/${encodeURIComponent(groupId)}/tags/counts`);
 }

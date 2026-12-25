@@ -7,15 +7,15 @@ import { VideoUploadForm } from "@/features/room/video/components/VideoUploadFor
 
 export default async function UploadContentPage({ params }: { params: Promise<{ roomId: string }> }) {
   const { roomId } = await params;
-  const roomType = await getRoomType(roomId);
   const tagGroups = getTagGroupsInRoom(roomId);
+  const roomType = await getRoomType(roomId);
 
   if (roomType === "video") {
     return (
       <main>
         <FormContainer>
           <ContentsGridHeader title="動画アップロード" />
-          <VideoUploadForm roomId={(await params).roomId} tagGroups={tagGroups} />
+          <VideoUploadForm roomId={roomId} tagGroups={tagGroups} />
         </FormContainer>
       </main>
     );
@@ -26,7 +26,7 @@ export default async function UploadContentPage({ params }: { params: Promise<{ 
       <main>
         <FormContainer className="max-w-6xl">
           <ContentsGridHeader title="画像アップロード" />
-          <ImageUploadForm roomId={(await params).roomId} tagGroups={tagGroups} />
+          <ImageUploadForm roomId={roomId} tagGroups={tagGroups} />
         </FormContainer>
       </main>
     );

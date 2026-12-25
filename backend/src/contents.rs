@@ -51,15 +51,23 @@ pub async fn list_contents_tag_counts(
         .body(body))
 }
 
+#[derive(serde::Deserialize)]
+struct DetailOptions {
+    #[serde(default)]
+    edit: bool,
+}
+
 #[get("/internal/rooms/{room_id}/contents/detail/{content_id}")]
 pub async fn get_content_detail(
     pool: web::Data<PgPool>,
     path: web::Path<(String, String)>,
+    options: web::Query<DetailOptions>,
 ) -> Result<HttpResponse, AppError> {
     let (room_id, content_id) = path.into_inner();
     let body: Option<String> = sqlx::query_scalar(include_str!("content_detail.sql"))
         .bind(room_id)
         .bind(content_id)
+        .bind(options.edit)
         .fetch_optional(pool.get_ref())
         .await?;
 

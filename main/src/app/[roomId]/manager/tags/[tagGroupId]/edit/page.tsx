@@ -1,16 +1,10 @@
-import { and, eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
-import { db } from "@/db/db";
-import { tagGroupsTable } from "@/db/schema";
 import { TagGroupForm } from "@/features/room/tag/components/TagGroupForm";
+import { getTagGroup } from "@/features/room/tag/utils/tag";
 
 export default async function EditTagGroupPage({ params }: PageProps<"/[roomId]/manager/tags/[tagGroupId]/edit">) {
   const { roomId, tagGroupId } = await params;
-  const [tagGroup] = await db
-    .select({ id: tagGroupsTable.id, roomId: tagGroupsTable.roomId, name: tagGroupsTable.name, description: tagGroupsTable.description })
-    .from(tagGroupsTable)
-    .where(and(eq(tagGroupsTable.id, tagGroupId), eq(tagGroupsTable.roomId, roomId)))
-    .limit(1);
+  const tagGroup = await getTagGroup(roomId, tagGroupId);
 
   if (!tagGroup) notFound();
 

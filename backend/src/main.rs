@@ -22,6 +22,7 @@ mod filehash;
 mod internal;
 mod middleware;
 mod rooms;
+mod tags;
 mod upload_sessions;
 
 #[actix_web::main]
@@ -60,6 +61,7 @@ async fn main() -> std::io::Result<()> {
             .app_data(web::Data::new(db_pool.clone()))
             .app_data(queue_ready.clone())
             .configure(rooms::configure)
+            .configure(tags::configure)
             .service(contents::list_contents)
             .service(contents::list_contents_tag_counts)
             .service(contents::get_content_detail)

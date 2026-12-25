@@ -1,9 +1,8 @@
-import { desc, eq, getTableColumns } from "drizzle-orm";
 import Link from "next/link";
 import { buttonStyle } from "@/components/BasicButton";
-import { db } from "@/db/db";
-import { contentTagsTable, tagGroupsTable, tagsTable } from "@/db/schema";
+import type { TagGroupSchema } from "@/features/room/common/schema";
 import { TagCreateForm } from "@/features/room/tag/components/TagCreateForm";
+import { getTagGroupsInRoom, getTagsInGroupWithCounts } from "@/features/room/tag/utils/tag";
 import { CreateTagGroupPageButton } from "./CreateTagGroupPageButton";
 import { TagManagerTagItem } from "./TagManagerTagItem";
 
@@ -38,15 +37,7 @@ function TagGroupItem({
 }
 
 async function TagList({ tagGroupId }: { tagGroupId: string }) {
-  const countQuery = db.$count(contentTagsTable, eq(contentTagsTable.tagId, tagsTable.id));
-  const tags = await db
-    .select({
-      ...getTableColumns(tagsTable),
-      count: countQuery,
-    })
-    .from(tagsTable)
-    .where(eq(tagsTable.groupId, tagGroupId))
-    .orderBy(desc(countQuery), tagsTable.name);
+  const tags = await getTagsInGroupWithCounts(tagGroupId);
 
   const tagElements = tags.map((tag) => {
     return <TagManagerTagItem tag={tag} key={tag.id} />;
@@ -59,7 +50,7 @@ async function TagList({ tagGroupId }: { tagGroupId: string }) {
   );
 }
 
-function TagGroupInfo({ tagGroup }: { tagGroup: typeof tagGroupsTable.$inferSelect | undefined }) {
+function TagGroupInfo({ tagGroup }: { tagGroup: TagGroupSchema | undefined }) {
   if (tagGroup === undefined) return null;
 
   return (
@@ -95,7 +86,7 @@ export default async function TagsManagerPage({
   const { roomId } = await params;
   const { id } = await searchParams;
 
-  const tagGroups = await db.select().from(tagGroupsTable).where(eq(tagGroupsTable.roomId, roomId)).orderBy(tagGroupsTable.order);
+  const tagGroups = await getTagGroupsInRoom(roomId);
 
   const selectedGroup = tagGroups.find((group) => group.id === id) ?? tagGroups.at(0);
 
