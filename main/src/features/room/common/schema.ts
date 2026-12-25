@@ -1,21 +1,24 @@
-import { createSelectSchema } from "drizzle-zod";
 import { z } from "zod";
-import { contentsTable, roomsTable, tagGroupsTable, tagsTable } from "@/db/schema";
 
-export const accessRoomSchema = createSelectSchema(roomsTable).pick({ accessKey: true });
+export const accessRoomSchema = z.object({ accessKey: z.string() });
 
-export const contentSchema = createSelectSchema(contentsTable);
+export const contentFormSchema = z.object({
+  title: z.string().trim().min(1, "1文字以上必要です"),
+  description: z
+    .string()
+    .trim()
+    .transform((value) => value || null)
+    .nullish(),
+});
 
-export const tagGroupSchema = createSelectSchema(tagGroupsTable);
+export type TagGroupSchema = {
+  id: string;
+  roomId: string;
+  name: string;
+  description: string | null;
+  order: number;
+  createdAt: string;
+};
 
-export const tagSchema = createSelectSchema(tagsTable);
-
-export const tagWithCountSchema = tagSchema.extend({ count: z.number() });
-
-export type ContentSchema = z.infer<typeof contentSchema>;
-
-export type TagGroupSchema = z.infer<typeof tagGroupSchema>;
-
-export type TagSchema = z.infer<typeof tagSchema>;
-
-export type TagWithCountSchema = z.infer<typeof tagWithCountSchema>;
+export type TagSchema = { id: string; groupId: string; name: string; createdAt: string };
+export type TagWithCountSchema = TagSchema & { count: number };

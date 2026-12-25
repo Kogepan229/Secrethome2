@@ -126,7 +126,7 @@ fn part_validation_checks_size_and_hash() {
     assert!(validate_part_bytes(3, 3, "abc", "abc").is_ok());
 }
 
-#[sqlx::test(migrations = "../main/drizzle")]
+#[sqlx::test(migrations = "./migrations")]
 async fn finalize_rejects_missing_parts(pool: Pool<Postgres>) {
     insert_uploading_session(&pool, false).await;
     let queue_ready = Notify::new();
@@ -138,7 +138,7 @@ async fn finalize_rejects_missing_parts(pool: Pool<Postgres>) {
     assert!(queue_ready.notified().now_or_never().is_none());
 }
 
-#[sqlx::test(migrations = "../main/drizzle")]
+#[sqlx::test(migrations = "./migrations")]
 async fn finalize_is_idempotent_and_persists_queue(pool: Pool<Postgres>) {
     insert_uploading_session(&pool, true).await;
     let queue_ready = web::Data::new(Notify::new());
@@ -168,7 +168,7 @@ async fn finalize_is_idempotent_and_persists_queue(pool: Pool<Postgres>) {
     assert_eq!(state, "queued");
 }
 
-#[sqlx::test(migrations = "../main/drizzle")]
+#[sqlx::test(migrations = "./migrations")]
 async fn recording_the_same_part_twice_does_not_double_count(pool: Pool<Postgres>) {
     insert_uploading_session(&pool, false).await;
     let mut tx = pool.begin().await.unwrap();
@@ -191,7 +191,7 @@ async fn recording_the_same_part_twice_does_not_double_count(pool: Pool<Postgres
     assert_eq!(uploaded_bytes, 1);
 }
 
-#[sqlx::test(migrations = "../main/drizzle")]
+#[sqlx::test(migrations = "./migrations")]
 async fn expired_session_cannot_be_finalized(pool: Pool<Postgres>) {
     insert_uploading_session(&pool, true).await;
     sqlx::query(
@@ -214,7 +214,7 @@ async fn expired_session_cannot_be_finalized(pool: Pool<Postgres>) {
     assert_eq!(state, "failed");
 }
 
-#[sqlx::test(migrations = "../main/drizzle")]
+#[sqlx::test(migrations = "./migrations")]
 async fn recovery_marks_active_sessions_interrupted(pool: Pool<Postgres>) {
     insert_uploading_session(&pool, false).await;
     mark_interrupted_sessions(&pool).await.unwrap();
@@ -233,7 +233,7 @@ async fn recovery_marks_active_sessions_interrupted(pool: Pool<Postgres>) {
     assert!(!row.get::<bool, _>("retryable"));
 }
 
-#[sqlx::test(migrations = "../main/drizzle")]
+#[sqlx::test(migrations = "./migrations")]
 async fn update_target_allows_only_one_active_session(pool: Pool<Postgres>) {
     sqlx::query(
         "INSERT INTO rooms (id, name, room_type, access_key)
@@ -293,7 +293,7 @@ async fn update_target_allows_only_one_active_session(pool: Pool<Postgres>) {
     .unwrap();
 }
 
-#[sqlx::test(migrations = "../main/drizzle")]
+#[sqlx::test(migrations = "./migrations")]
 async fn update_db_failure_rolls_back_metadata_and_tags(pool: Pool<Postgres>) {
     sqlx::query(
         "INSERT INTO rooms (id, name, room_type, access_key)
@@ -385,7 +385,7 @@ async fn update_db_failure_rolls_back_metadata_and_tags(pool: Pool<Postgres>) {
     assert_eq!(tags, vec!["oldtag0001"]);
 }
 
-#[sqlx::test(migrations = "../main/drizzle")]
+#[sqlx::test(migrations = "./migrations")]
 async fn create_db_failure_does_not_leave_content(pool: Pool<Postgres>) {
     sqlx::query(
         "INSERT INTO rooms (id, name, room_type, access_key)
@@ -470,7 +470,7 @@ async fn assert_inputs_released(pool: &Pool<Postgres>) {
     assert_eq!(summaries, 1);
 }
 
-#[sqlx::test(migrations = "../main/drizzle")]
+#[sqlx::test(migrations = "./migrations")]
 async fn completed_history_does_not_block_later_image_or_tag_deletion(pool: Pool<Postgres>) {
     insert_referenced_inputs(&pool).await;
     let mut tx = pool.begin().await.unwrap();
@@ -479,7 +479,7 @@ async fn completed_history_does_not_block_later_image_or_tag_deletion(pool: Pool
     assert_inputs_released(&pool).await;
 }
 
-#[sqlx::test(migrations = "../main/drizzle")]
+#[sqlx::test(migrations = "./migrations")]
 async fn old_terminal_history_is_cleaned_without_discarding_retryable_inputs(pool: Pool<Postgres>) {
     insert_referenced_inputs(&pool).await;
     mark_failed(&pool, "testsession1", "ffmpeg_failed", "Test", true)
@@ -498,7 +498,7 @@ async fn old_terminal_history_is_cleaned_without_discarding_retryable_inputs(poo
     assert_inputs_released(&pool).await;
 }
 
-#[sqlx::test(migrations = "../main/drizzle")]
+#[sqlx::test(migrations = "./migrations")]
 async fn permanent_failure_releases_inputs(pool: Pool<Postgres>) {
     insert_referenced_inputs(&pool).await;
     mark_failed(&pool, "testsession1", "invalid_image", "Test", false)
@@ -507,7 +507,7 @@ async fn permanent_failure_releases_inputs(pool: Pool<Postgres>) {
     assert_inputs_released(&pool).await;
 }
 
-#[sqlx::test(migrations = "../main/drizzle")]
+#[sqlx::test(migrations = "./migrations")]
 async fn cancellation_is_idempotent_and_releases_update_lock(pool: Pool<Postgres>) {
     insert_referenced_inputs(&pool).await;
     sqlx::raw_sql(

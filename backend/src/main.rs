@@ -17,6 +17,7 @@ use upload_sessions::{
 
 mod config;
 mod contents;
+mod database;
 mod error;
 mod filehash;
 mod internal;
@@ -28,6 +29,12 @@ mod upload_sessions;
 #[actix_web::main]
 async fn main() -> std::io::Result<()> {
     env_logger::init_from_env(env_logger::Env::new().default_filter_or("info"));
+
+    if let Some(command) = std::env::args().nth(1) {
+        return database::run_command(&command)
+            .await
+            .map_err(std::io::Error::other);
+    }
 
     let db_pool = sqlx::PgPool::connect(&CONFIG.database_url)
         .await

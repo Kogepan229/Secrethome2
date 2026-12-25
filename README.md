@@ -11,18 +11,18 @@ LAN内のブラウザー
         |
         v
 Nginxコンテナ :80
-  |-- /                 -> Next.jsコンテナ :3000 ---------+
-  |-- /file-api/*       -> Rustコンテナ :20080 -----------+-> PostgreSQLコンテナ :5432
-  |                           |                               メタデータ
-  |                           `------------------------------> ./data/contents
-  `-- /files/*          -> Nginxが直接配信（読み取り専用） --> 動画・画像ファイル
+  |-- /             -> Next.js :3000 -- 内部API --+
+  |-- /file-api/*   -----------------------------+-> Rust :20080 -> PostgreSQL :5432
+  |                                                    |
+  |                                                    v
+  `-- /files/*      -- 静的ファイル配信 ------------> ./data/contents
 ```
 
 | パス | 役割 |
 | --- | --- |
-| `main/` | Next.js 16の参照UI、upload sessionクライアント、Drizzle ORMのスキーマとseed |
-| `main/drizzle/` | Git管理するDrizzleのSQLマイグレーションとスキーマ履歴 |
-| `backend/` | Rust/Actix WebのファイルAPI、画像保存、FFmpegによるMP4変換 |
+| `main/` | Next.js 16のSSR、フォーム、upload sessionクライアント |
+| `backend/migrations/` | SQLxで適用するPostgreSQLマイグレーション |
+| `backend/` | Rust/Actix Webの内部APIとファイルAPI、DBアクセス、FFmpegによるMP4変換 |
 | `backend/.sqlx/` | 本番Dockerビルドで使うSQLxのオフライン検証メタデータ |
 | `dockerfiles/main/` | Next.js本番イメージ |
 | `dockerfiles/backend/` | RustバックエンドとFFmpegを含む本番イメージ |
@@ -56,9 +56,9 @@ Nginxコンテナ :80
 4. 初回だけDBスキーマとseedを反映します。
 
    ```bash
-   cd main
-   pnpm run db:migrate
-   pnpm run seed
+   cd backend
+   SQLX_OFFLINE=true cargo run -- migrate
+   SQLX_OFFLINE=true cargo run -- seed
    ```
 
 5. 別々のターミナルでバックエンドとフロントエンドを起動します。
@@ -75,38 +75,20 @@ Nginxコンテナ :80
 
 開発時は`NEXT_PUBLIC_FILE_API_URL=http://localhost:20080/file-api`を使用し、Rust側の`ALLOWED_ORIGIN=http://localhost:3000`だけをCORS許可します。本番はNginx配下の`/file-api`を使用する同一オリジン構成です。
 
-コンテンツ一覧のSSRでは、Next.jsサーバーから一覧とサイドバーのタグ集計をそれぞれRustの内部APIで取得します。開発時の接続先は既定で`http://127.0.0.1:20080`です。Rustのポートを変更した場合は、Next.jsの`BACKEND_INTERNAL_URL`に接続先を設定してください。本番はCompose内の`http://backend:20080`に接続します。
+Next.jsサーバーは、SSR用のデータ取得とフォームからの更新をRustの内部APIに送ります。コンテンツ一覧とサイドバーのタグ集計は並行して取得します。開発時の接続先は既定で`http://127.0.0.1:20080`です。Rustのポートを変更した場合は、Next.jsの`BACKEND_INTERNAL_URL`に接続先を設定してください。本番はCompose内の`http://backend:20080`に接続します。
 
 保存済みファイルは開発時も本番と同じ`dockerfiles/nginx/default.conf`で、`NEXT_PUBLIC_FILES_URL=http://localhost:20081/files`から配信します。`default.conf`を変更したら`docker compose -f compose.dev.yaml restart nginx`で反映します。
 
 ### DBスキーマを変更する
 
-`main/src/db/schema.ts`を変更したら、SQLマイグレーションを生成して内容をレビューし、開発DBへ適用します。
+`backend/migrations/`に連番のSQLファイルを追加し、開発DBへ適用します。
 
 ```bash
-cd main
-pnpm run db:generate --name=add-content-description
-git diff -- drizzle
-pnpm run db:check
-pnpm run db:migrate
+cd backend
+SQLX_OFFLINE=true cargo run -- migrate
 ```
 
-生成された`main/drizzle/`はスキーマ変更と一緒にGitへコミットしてください。一度共有環境や本番へ適用したマイグレーションは編集せず、修正用の新しいマイグレーションを追加します。
-
-以前の`drizzle-kit push`で作成した開発DBにはマイグレーション履歴がありません。移行前の開発データが不要なら、最初の1回だけ既存DBを退避して空のDBから初期化します。
-
-```bash
-docker compose -f compose.dev.yaml down
-mv data/db data/db.before-migrations
-mkdir -p data/db
-docker compose -f compose.dev.yaml up -d
-
-cd main
-pnpm run db:migrate
-pnpm run seed
-```
-
-`data/db.before-migrations`は新しいDBの動作確認後に不要なら削除できます。
+適用済みファイルは変更せず、新しいマイグレーションで修正します。旧Drizzleのマイグレーション履歴があるDBでは、`migrate`が時刻とハッシュを照合してSQLxに履歴を引き継ぎ、未適用分を実行します。旧`drizzle-kit push`で作成した履歴のないDBは自動で引き継げません。
 
 ### SQLxのコンパイル時検証
 
@@ -134,7 +116,7 @@ Composeによる起動、LAN内の別端末からのアップロード、サム�
 
 - `/admin`、`/[roomId]/manager`、ファイルAPIに認証・認可がありません。ルームのアクセスキーも認証セッションを作らず、ルームURLを知っていれば直接アクセスできます。
 - seedが作る`admin`パスワードは現在の認証処理には使われていません。
-- Drizzleのマイグレーションは自動ロールバックされません。適用前に生成SQLをレビューし、本番DBをバックアップしてください。
+- 本番マイグレーションの前にSQLをレビューし、DBをバックアップしてください。
 - バックアップの自動実行と復元試験は用意されていません。
 - Nginx設定はHTTPのみです。LAN内でも通信を暗号化する場合は、証明書とHTTPS設定を追加してください。
 - upload sessionの状態はDBへ保存されますが、画面更新やバックエンド再起動後のアップロード再開は提供しません。画面更新などで送信が止まった場合は、管理画面の「最近の処理」からキャンセルして新しいsessionで送信してください。`interrupted`になった場合も最初から再送信します。
@@ -215,11 +197,11 @@ docker compose --env-file .env.production ps
 PostgreSQLが`healthy`になったら、初期マイグレーションとseedを反映します。
 
 ```bash
-docker compose --env-file .env.production run --rm main pnpm run db:migrate
-docker compose --env-file .env.production run --rm main pnpm run seed
+docker compose --env-file .env.production run --rm --no-deps backend ./backend migrate
+docker compose --env-file .env.production run --rm --no-deps backend ./backend seed
 ```
 
-`db:migrate`は未適用のマイグレーションだけを実行するため、再実行できます。`seed`は初回だけ実行してください。
+`migrate`は未適用のマイグレーションだけを実行するため、再実行できます。`seed`は初回だけ実行してください。
 
 ### 5. 全サービスを起動する
 

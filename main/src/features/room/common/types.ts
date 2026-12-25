@@ -1,3 +1,1 @@
-import type { roomTypeEnum } from "@/db/schema";
-
-export type RoomType = (typeof roomTypeEnum.enumValues)[number];
+export type RoomType = "video" | "image";

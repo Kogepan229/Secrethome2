@@ -1,14 +1,5 @@
-import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
-import { contentsTable } from "@/db/schema";
-
-function createTitleSchema() {
-  return (schema: z.ZodString) => schema.trim().min(1, "1文字以上必要です");
-}
-
-function createDescriptionSchema() {
-  return (schema: z.ZodString) => schema.trim().transform((s) => (s === "" ? null : s));
-}
+import { contentFormSchema } from "../common/schema";
 
 function createVideoFileSchema() {
   return z
@@ -22,29 +13,14 @@ function createImageFileSchema() {
     .mime(["image/png", "image/jpeg", "image/gif", "image/webp"], { error: "対応していない画像ファイルです" });
 }
 
-export const uploadVideoContentInfoSchema = createInsertSchema(contentsTable, {
-  title: createTitleSchema(),
-  description: createDescriptionSchema(),
-}).pick({
-  roomId: true,
-  title: true,
-  description: true,
-});
+export const uploadVideoContentInfoSchema = contentFormSchema.extend({ roomId: z.string() });
 
 export const uploadVideoContentSchema = uploadVideoContentInfoSchema.extend({
   video: createVideoFileSchema(),
   thumbnail: createImageFileSchema(),
 });
 
-export const updateVideoContentInfoSchema = createInsertSchema(contentsTable, {
-  id: (schema) => schema.nonoptional(),
-  title: createTitleSchema(),
-  description: createDescriptionSchema(),
-}).pick({
-  id: true,
-  title: true,
-  description: true,
-});
+export const updateVideoContentInfoSchema = contentFormSchema.extend({ id: z.string() });
 
 export const updateVideoContentSchema = updateVideoContentInfoSchema.extend({
   video: createVideoFileSchema().nullable().optional(),

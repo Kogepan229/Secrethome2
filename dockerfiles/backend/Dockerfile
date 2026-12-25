@@ -4,7 +4,8 @@ FROM rust:1.100-bookworm AS builder
 ARG TARGETPLATFORM
 WORKDIR /app
 
-COPY backend/Cargo.toml backend/Cargo.lock ./
+COPY backend/Cargo.toml backend/Cargo.lock backend/build.rs ./
+COPY backend/migrations ./migrations
 COPY backend/.sqlx ./.sqlx
 COPY backend/src ./src
 

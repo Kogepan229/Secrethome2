@@ -174,7 +174,7 @@ git rev-parse HEAD >"${backup_dir}/target-revision.txt"
 echo "==> Applying pending database migrations"
 phase="database migration"
 migration_started=1
-"${compose[@]}" run --rm main pnpm run db:migrate
+"${compose[@]}" run --rm --no-deps backend ./backend migrate
 
 echo "==> Recreating services and waiting for health checks"
 phase="service startup"

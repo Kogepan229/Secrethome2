@@ -85,7 +85,7 @@ mod tests {
     use actix_web::{App, test};
     use serde_json::Value;
 
-    #[sqlx::test(migrations = "../main/drizzle")]
+    #[sqlx::test(migrations = "./migrations")]
     async fn serves_detail_media_in_order_and_checks_visibility(pool: PgPool) -> sqlx::Result<()> {
         sqlx::raw_sql(
             r#"
@@ -149,7 +149,7 @@ mod tests {
         Ok(())
     }
 
-    #[sqlx::test(migrations = "../main/drizzle")]
+    #[sqlx::test(migrations = "./migrations")]
     async fn counts_available_room_contents_and_keeps_unused_tags(
         pool: PgPool,
     ) -> sqlx::Result<()> {
@@ -197,7 +197,7 @@ mod tests {
         Ok(())
     }
 
-    #[sqlx::test(migrations = "../main/drizzle")]
+    #[sqlx::test(migrations = "./migrations")]
     async fn lists_room_contents_with_all_selected_tags_and_clamped_pagination(
         pool: PgPool,
     ) -> sqlx::Result<()> {
