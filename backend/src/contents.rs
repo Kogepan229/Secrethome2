@@ -1,0 +1,109 @@
+use actix_web::{HttpResponse, get, http::header::ContentType, web};
+use sqlx::PgPool;
+use std::collections::HashSet;
+
+use crate::error::AppError;
+
+const PAGE_SIZE: i64 = 20;
+
+#[get("/internal/rooms/{room_id}/contents")]
+pub async fn list_contents(
+    pool: web::Data<PgPool>,
+    room_id: web::Path<String>,
+    query: web::Query<Vec<(String, String)>>,
+) -> Result<HttpResponse, AppError> {
+    let mut page = 1;
+    let mut tag_ids = Vec::new();
+    let mut seen_tags = HashSet::new();
+    for (key, value) in query.iter() {
+        match key.as_str() {
+            "page" => page = value.parse::<i64>().unwrap_or(1).max(1),
+            "tags" if !value.is_empty() && seen_tags.insert(value) => tag_ids.push(value.as_str()),
+            _ => {}
+        }
+    }
+
+    let body: String = sqlx::query_scalar(include_str!("contents_page.sql"))
+        .bind(room_id.as_str())
+        .bind(&tag_ids[..])
+        .bind(page)
+        .bind(PAGE_SIZE)
+        .fetch_one(pool.get_ref())
+        .await?;
+
+    Ok(HttpResponse::Ok()
+        .content_type(ContentType::json())
+        .body(body))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use actix_web::{App, test};
+    use serde_json::Value;
+
+    #[sqlx::test(migrations = "../main/drizzle")]
+    async fn lists_room_contents_with_all_selected_tags_and_clamped_pagination(
+        pool: PgPool,
+    ) -> sqlx::Result<()> {
+        sqlx::raw_sql(
+            r#"
+            INSERT INTO rooms (id, name, room_type, access_key)
+            VALUES ('room', 'Room', 'image', 'room'), ('other', 'Other', 'image', 'other');
+            INSERT INTO tag_groups (id, room_id, name, "order")
+            VALUES ('group', 'room', 'Group', 1), ('foreign', 'other', 'Foreign', 1);
+            INSERT INTO tags (id, group_id, name)
+            VALUES ('a', 'group', 'A'), ('b', 'group', 'B'), ('foreign', 'foreign', 'Foreign');
+            INSERT INTO contents (id, room_id, title, status, created_at)
+            SELECT 'item-' || lpad(i::text, 2, '0'), 'room', 'Item', 'available', '2025-01-01'
+            FROM generate_series(1, 22) i;
+            INSERT INTO contents (id, room_id, title, status)
+            VALUES ('processing', 'room', 'Processing', 'processing'), ('other', 'other', 'Other', 'available');
+            INSERT INTO content_tags_table (content_id, tag_id, "order")
+            SELECT id, 'a', 2 FROM contents;
+            INSERT INTO content_tags_table (content_id, tag_id, "order")
+            SELECT id, 'b', 1 FROM contents WHERE id <> 'item-22';
+            INSERT INTO content_tags_table (content_id, tag_id, "order")
+            VALUES ('item-01', 'foreign', 3);
+            "#,
+        )
+        .execute(&pool)
+        .await?;
+        let app = test::init_service(
+            App::new()
+                .app_data(web::Data::new(pool))
+                .service(list_contents),
+        )
+        .await;
+
+        let request = test::TestRequest::get()
+            .uri("/internal/rooms/room/contents?tags=a&tags=b&tags=a&page=99")
+            .to_request();
+        let page: Value = test::call_and_read_body_json(&app, request).await;
+        assert_eq!(page["currentPage"], 2);
+        assert_eq!(page["totalPages"], 2);
+        assert_eq!(page["filterTagNames"], serde_json::json!(["A", "B"]));
+        assert_eq!(
+            page["items"],
+            serde_json::json!([{
+                "id": "item-01", "roomId": "room", "title": "Item", "thumbnailId": null,
+                "tags": [
+                    {"id": "b", "name": "B", "groupId": "group"},
+                    {"id": "a", "name": "A", "groupId": "group"}
+                ]
+            }])
+        );
+
+        let request = test::TestRequest::get()
+            .uri("/internal/rooms/room/contents?tags=foreign&tags=b&page=99")
+            .to_request();
+        let page: Value = test::call_and_read_body_json(&app, request).await;
+        assert_eq!(
+            page,
+            serde_json::json!({
+                "currentPage": 1, "totalPages": 1, "items": [], "filterTagNames": ["不明なタグ", "B"]
+            })
+        );
+        Ok(())
+    }
+}

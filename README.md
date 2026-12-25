@@ -75,6 +75,8 @@ Nginxコンテナ :80
 
 開発時は`NEXT_PUBLIC_FILE_API_URL=http://localhost:20080/file-api`を使用し、Rust側の`ALLOWED_ORIGIN=http://localhost:3000`だけをCORS許可します。本番はNginx配下の`/file-api`を使用する同一オリジン構成です。
 
+コンテンツ一覧のSSRでは、Next.jsサーバーからRustの内部APIに接続します。開発時の接続先は既定で`http://127.0.0.1:20080`です。Rustのポートを変更した場合は、Next.jsの`BACKEND_INTERNAL_URL`に接続先を設定してください。本番はCompose内の`http://backend:20080`に接続します。
+
 保存済みファイルは開発時も本番と同じ`dockerfiles/nginx/default.conf`で、`NEXT_PUBLIC_FILES_URL=http://localhost:20081/files`から配信します。`default.conf`を変更したら`docker compose -f compose.dev.yaml restart nginx`で反映します。
 
 ### DBスキーマを変更する

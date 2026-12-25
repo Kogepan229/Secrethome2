@@ -53,6 +53,7 @@ services:
     restart: unless-stopped
     environment:
       DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      BACKEND_INTERNAL_URL: http://backend:20080
     depends_on:
       postgres:
         condition: service_healthy

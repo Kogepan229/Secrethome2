@@ -16,6 +16,7 @@ use upload_sessions::{
 };
 
 mod config;
+mod contents;
 mod error;
 mod filehash;
 mod middleware;
@@ -56,6 +57,7 @@ async fn main() -> std::io::Result<()> {
             .wrap(from_fn(log_internal_error))
             .app_data(web::Data::new(db_pool.clone()))
             .app_data(queue_ready.clone())
+            .service(contents::list_contents)
             .service(create_upload_session_handler)
             .service(upload_session_part_handler)
             .service(finalize_upload_session_handler)

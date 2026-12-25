@@ -1,6 +1,6 @@
 import { ContentsGridHeader } from "@/components/ContentsGridHeader";
 import { FormContainer } from "@/components/form/FormContainer";
-import { getContent } from "@/features/room/common/utils/contents";
+import { getContent } from "@/features/room/common/utils/content";
 import { getRoomType } from "@/features/room/common/utils/rooms";
 import { ImageUpdateForm } from "@/features/room/image/components/ImageUpdateForm";
 import { getContentImages } from "@/features/room/image/utils/imageContent";

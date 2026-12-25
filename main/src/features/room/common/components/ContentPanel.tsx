@@ -1,12 +1,12 @@
 import Image from "next/image";
 import Link from "next/link";
 import { getThumbnailUrl } from "@/utils/urls";
-import type { ContentSchema, TagSchema } from "../schema";
+import type { ContentCard } from "../utils/contentsApi";
 
-export function ContentPanel({ content, tags }: { content: ContentSchema; tags: TagSchema[] }) {
+export function ContentPanel({ content }: { content: ContentCard }) {
   const contentsLink = `/${content.roomId}/contents`;
-  const tagsByGroup = new Map<string, TagSchema[]>();
-  for (const tag of tags) {
+  const tagsByGroup = new Map<string, ContentCard["tags"]>();
+  for (const tag of content.tags) {
     const group = tagsByGroup.get(tag.groupId);
     if (group) group.push(tag);
     else tagsByGroup.set(tag.groupId, [tag]);
