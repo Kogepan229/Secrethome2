@@ -21,16 +21,33 @@ type ContentsPage = {
   items: ContentCard[];
 };
 
-export async function getContentsPage(roomId: string, tagIds: string[], page: number): Promise<ContentsPage> {
-  const backendUrl = process.env.BACKEND_INTERNAL_URL ?? "http://127.0.0.1:20080";
-  const url = new URL(`/internal/rooms/${encodeURIComponent(roomId)}/contents`, backendUrl);
-  url.searchParams.set("page", page.toString());
-  for (const tagId of tagIds) url.searchParams.append("tags", tagId);
+export type SideBarTagGroup = {
+  id: string;
+  name: string;
+  tags: { id: string; name: string; count: number }[];
+};
 
+function getContentsUrl(roomId: string, suffix = "") {
+  const backendUrl = process.env.BACKEND_INTERNAL_URL ?? "http://127.0.0.1:20080";
+  return new URL(`/internal/rooms/${encodeURIComponent(roomId)}/contents${suffix}`, backendUrl);
+}
+
+async function fetchContents<T>(url: URL): Promise<T> {
   const response = await fetch(url, { cache: "no-store" });
   if (!response.ok) {
-    throw new Error(`Failed to load contents page (HTTP ${response.status})`);
+    throw new Error(`Failed to load ${url.pathname} (HTTP ${response.status})`);
   }
 
   return response.json();
+}
+
+export function getContentsPage(roomId: string, tagIds: string[], page: number) {
+  const url = getContentsUrl(roomId);
+  url.searchParams.set("page", page.toString());
+  for (const tagId of tagIds) url.searchParams.append("tags", tagId);
+  return fetchContents<ContentsPage>(url);
+}
+
+export function getSideBarTagGroups(roomId: string) {
+  return fetchContents<SideBarTagGroup[]>(getContentsUrl(roomId, "/tag-counts"));
 }

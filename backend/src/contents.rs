@@ -36,11 +36,74 @@ pub async fn list_contents(
         .body(body))
 }
 
+#[get("/internal/rooms/{room_id}/contents/tag-counts")]
+pub async fn list_contents_tag_counts(
+    pool: web::Data<PgPool>,
+    room_id: web::Path<String>,
+) -> Result<HttpResponse, AppError> {
+    let body: String = sqlx::query_scalar(include_str!("contents_tag_counts.sql"))
+        .bind(room_id.as_str())
+        .fetch_one(pool.get_ref())
+        .await?;
+
+    Ok(HttpResponse::Ok()
+        .content_type(ContentType::json())
+        .body(body))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use actix_web::{App, test};
     use serde_json::Value;
+
+    #[sqlx::test(migrations = "../main/drizzle")]
+    async fn counts_available_room_contents_and_keeps_unused_tags(
+        pool: PgPool,
+    ) -> sqlx::Result<()> {
+        sqlx::raw_sql(
+            r#"
+            INSERT INTO rooms (id, name, room_type, access_key)
+            VALUES ('room', 'Room', 'image', 'room'), ('other', 'Other', 'image', 'other');
+            INSERT INTO tag_groups (id, room_id, name, "order")
+            VALUES ('first', 'room', 'First', 1), ('second', 'room', 'Second', 2),
+                   ('empty', 'room', 'Empty', 3), ('foreign', 'other', 'Foreign', 1);
+            INSERT INTO tags (id, group_id, name)
+            VALUES ('a', 'first', 'A'), ('b', 'first', 'B'), ('c', 'first', 'C'),
+                   ('d', 'second', 'D'), ('foreign', 'foreign', 'Foreign');
+            INSERT INTO contents (id, room_id, title, status)
+            VALUES ('visible', 'room', 'Visible', 'available'), ('hidden', 'room', 'Hidden', 'processing'),
+                   ('other', 'other', 'Other', 'available');
+            INSERT INTO content_tags_table (content_id, tag_id, "order")
+            VALUES ('visible', 'b', 1), ('visible', 'foreign', 2), ('hidden', 'a', 1), ('other', 'c', 1);
+            "#,
+        )
+        .execute(&pool)
+        .await?;
+        let app = test::init_service(
+            App::new()
+                .app_data(web::Data::new(pool))
+                .service(list_contents_tag_counts),
+        )
+        .await;
+
+        let request = test::TestRequest::get()
+            .uri("/internal/rooms/room/contents/tag-counts")
+            .to_request();
+        let groups: Value = test::call_and_read_body_json(&app, request).await;
+        assert_eq!(
+            groups,
+            serde_json::json!([
+                {"id": "first", "name": "First", "tags": [
+                    {"id": "b", "name": "B", "count": 1},
+                    {"id": "a", "name": "A", "count": 0},
+                    {"id": "c", "name": "C", "count": 0}
+                ]},
+                {"id": "second", "name": "Second", "tags": [{"id": "d", "name": "D", "count": 0}]}
+            ])
+        );
+        Ok(())
+    }
 
     #[sqlx::test(migrations = "../main/drizzle")]
     async fn lists_room_contents_with_all_selected_tags_and_clamped_pagination(
