@@ -21,6 +21,14 @@ type ContentsPage = {
   items: ContentCard[];
 };
 
+type ContentDetail = {
+  title: string;
+  description: string | null;
+  roomType: "image" | "video";
+  images: { assetId: string; name: string; storageKey: string }[];
+  video: { originalName: string; storageKey: string } | null;
+};
+
 export type SideBarTagGroup = {
   id: string;
   name: string;
@@ -32,8 +40,9 @@ function getContentsUrl(roomId: string, suffix = "") {
   return new URL(`/internal/rooms/${encodeURIComponent(roomId)}/contents${suffix}`, backendUrl);
 }
 
-async function fetchContents<T>(url: URL): Promise<T> {
+async function fetchContents<T>(url: URL, notFound?: T): Promise<T> {
   const response = await fetch(url, { cache: "no-store" });
+  if (response.status === 404 && notFound !== undefined) return notFound;
   if (!response.ok) {
     throw new Error(`Failed to load ${url.pathname} (HTTP ${response.status})`);
   }
@@ -50,4 +59,9 @@ export function getContentsPage(roomId: string, tagIds: string[], page: number) 
 
 export function getSideBarTagGroups(roomId: string) {
   return fetchContents<SideBarTagGroup[]>(getContentsUrl(roomId, "/tag-counts"));
+}
+
+export function getContentDetail(roomId: string, contentId: string) {
+  const url = getContentsUrl(roomId, `/detail/${encodeURIComponent(contentId)}`);
+  return fetchContents<ContentDetail | null>(url, null);
 }

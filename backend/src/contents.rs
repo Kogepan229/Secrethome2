@@ -51,11 +51,95 @@ pub async fn list_contents_tag_counts(
         .body(body))
 }
 
+#[get("/internal/rooms/{room_id}/contents/detail/{content_id}")]
+pub async fn get_content_detail(
+    pool: web::Data<PgPool>,
+    path: web::Path<(String, String)>,
+) -> Result<HttpResponse, AppError> {
+    let (room_id, content_id) = path.into_inner();
+    let body: Option<String> = sqlx::query_scalar(include_str!("content_detail.sql"))
+        .bind(room_id)
+        .bind(content_id)
+        .fetch_optional(pool.get_ref())
+        .await?;
+
+    Ok(match body {
+        Some(body) => HttpResponse::Ok()
+            .content_type(ContentType::json())
+            .body(body),
+        None => HttpResponse::NotFound().finish(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use actix_web::{App, test};
     use serde_json::Value;
+
+    #[sqlx::test(migrations = "../main/drizzle")]
+    async fn serves_detail_media_in_order_and_checks_visibility(pool: PgPool) -> sqlx::Result<()> {
+        sqlx::raw_sql(
+            r#"
+            INSERT INTO rooms (id, name, room_type, access_key)
+            VALUES ('images', 'Images', 'image', 'images'), ('videos', 'Videos', 'video', 'videos');
+            INSERT INTO contents (id, room_id, title, status)
+            VALUES ('album', 'images', 'Album', 'available'), ('clip', 'videos', 'Clip', 'available'),
+                   ('hidden', 'images', 'Hidden', 'processing');
+            INSERT INTO media_assets (id, kind, original_name, mime_type, byte_size, sha256, storage_key)
+            VALUES ('a', 'image', 'A.webp', 'image/webp', 1, 'fixture', 'image/a.webp'),
+                   ('b', 'image', 'B.webp', 'image/webp', 1, 'fixture', 'image/b.webp'),
+                   ('clip', 'video', 'Clip.mov', 'video/mp4', 1, 'fixture', 'video/clip.mp4');
+            INSERT INTO content_images_table (content_id, asset_id, "index")
+            VALUES ('album', 'a', 1), ('album', 'b', 0);
+            INSERT INTO content_video_table (content_id, asset_id) VALUES ('clip', 'clip');
+            "#,
+        )
+        .execute(&pool)
+        .await?;
+        let app = test::init_service(
+            App::new()
+                .app_data(web::Data::new(pool))
+                .service(get_content_detail),
+        )
+        .await;
+
+        let image_request = test::TestRequest::get()
+            .uri("/internal/rooms/images/contents/detail/album")
+            .to_request();
+        let image: Value = test::call_and_read_body_json(&app, image_request).await;
+        assert_eq!(image["roomType"], "image");
+        assert_eq!(
+            image["images"],
+            serde_json::json!([
+                {"assetId": "b", "name": "B.webp", "storageKey": "image/b.webp"},
+                {"assetId": "a", "name": "A.webp", "storageKey": "image/a.webp"}
+            ])
+        );
+        assert!(image["video"].is_null());
+
+        let video_request = test::TestRequest::get()
+            .uri("/internal/rooms/videos/contents/detail/clip")
+            .to_request();
+        let video: Value = test::call_and_read_body_json(&app, video_request).await;
+        assert_eq!(video["roomType"], "video");
+        assert_eq!(video["images"], serde_json::json!([]));
+        assert_eq!(
+            video["video"],
+            serde_json::json!({"originalName": "Clip.mov", "storageKey": "video/clip.mp4"})
+        );
+
+        for path in [
+            "/internal/rooms/videos/contents/detail/album",
+            "/internal/rooms/images/contents/detail/hidden",
+            "/internal/rooms/images/contents/detail/missing",
+        ] {
+            let request = test::TestRequest::get().uri(path).to_request();
+            let response = test::call_service(&app, request).await;
+            assert_eq!(response.status(), actix_web::http::StatusCode::NOT_FOUND);
+        }
+        Ok(())
+    }
 
     #[sqlx::test(migrations = "../main/drizzle")]
     async fn counts_available_room_contents_and_keeps_unused_tags(

@@ -1,31 +1,20 @@
-import { and, eq } from "drizzle-orm";
 import Linkify from "linkify-react";
 import Link from "next/link";
 import { buttonStyle } from "@/components/BasicButton";
-import { db } from "@/db/db";
-import { contentsTable } from "@/db/schema";
-import { getRoomType } from "@/features/room/common/utils/rooms";
-import { getContentImages } from "@/features/room/image/utils/imageContent";
+import { getContentDetail } from "@/features/room/common/utils/contentsApi";
 import { VideoPlayer } from "@/features/room/video/components/VideoPlayer";
-import { getVideoInfo } from "@/features/room/video/utils/videoContent";
 import { getMediaAssetUrl } from "@/utils/urls";
 
 export default async function ContentPage({ params }: PageProps<"/[roomId]/contents/[contentId]">) {
   const { roomId, contentId } = await params;
-  const content = (
-    await db
-      .select()
-      .from(contentsTable)
-      .where(and(eq(contentsTable.id, contentId), eq(contentsTable.status, "available")))
-  ).at(0);
+  const content = await getContentDetail(roomId, contentId);
 
-  if (!content || content.roomId !== roomId) {
+  if (!content) {
     return <p className="my-16 text-center text-disabled-gray">コンテンツが存在しません</p>;
   }
 
-  const isImageRoom = (await getRoomType(roomId)) === "image";
-  const images = isImageRoom ? await getContentImages(contentId) : [];
-  const video = isImageRoom ? null : await getVideoInfo(contentId);
+  const { images, video } = content;
+  const isImageRoom = content.roomType === "image";
   const videoUrl = video ? getMediaAssetUrl(video.storageKey) : undefined;
 
   return (
@@ -34,7 +23,12 @@ export default async function ContentPage({ params }: PageProps<"/[roomId]/conte
         <ul className="flex flex-col items-center gap-4">
           {images.map((image) => (
             <li key={image.assetId} className="max-w-full">
-              <img src={image.previewUrl} alt={image.name} loading="lazy" className="h-auto max-w-full rounded-md shadow-sm" />
+              <img
+                src={getMediaAssetUrl(image.storageKey)}
+                alt={image.name}
+                loading="lazy"
+                className="h-auto max-w-full rounded-md shadow-sm"
+              />
             </li>
           ))}
         </ul>

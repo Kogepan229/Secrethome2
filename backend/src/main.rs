@@ -59,6 +59,7 @@ async fn main() -> std::io::Result<()> {
             .app_data(queue_ready.clone())
             .service(contents::list_contents)
             .service(contents::list_contents_tag_counts)
+            .service(contents::get_content_detail)
             .service(create_upload_session_handler)
             .service(upload_session_part_handler)
             .service(finalize_upload_session_handler)
