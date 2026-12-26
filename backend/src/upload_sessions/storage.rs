@@ -136,11 +136,21 @@ pub(super) async fn path_is_older_than(path: &PathBuf, age: Duration) -> bool {
         .is_some_and(|elapsed| elapsed >= age)
 }
 
+fn asset_directory_prefix(storage_key: &str) -> Option<&str> {
+    // A key in a nested directory still references the top-level asset directory.
+    let (end, _) = storage_key.match_indices('/').nth(1)?;
+    Some(&storage_key[..=end])
+}
+
 pub(super) async fn cleanup_unreferenced_assets(pool: &Pool<Postgres>) -> Result<()> {
     let referenced = sqlx::query_scalar::<_, String>("SELECT storage_key FROM media_assets")
         .fetch_all(pool)
         .await?
         .into_iter()
+        .collect::<HashSet<_>>();
+    let referenced_directories = referenced
+        .iter()
+        .filter_map(|key| asset_directory_prefix(key))
         .collect::<HashSet<_>>();
     let contents_root = CONFIG.data_dir.join("contents");
     let minimum_age = Duration::from_secs(24 * 60 * 60);
@@ -156,9 +166,7 @@ pub(super) async fn cleanup_unreferenced_assets(pool: &Pool<Postgres>) -> Result
                 continue;
             };
             let storage_prefix = format!("{prefix}/{name}/");
-            if !referenced
-                .iter()
-                .any(|key| key.starts_with(&storage_prefix))
+            if !referenced_directories.contains(storage_prefix.as_str())
                 && path_is_older_than(&path, minimum_age).await
             {
                 trash_storage_key(&format!("{storage_prefix}source")).await;
@@ -200,4 +208,39 @@ pub(super) async fn cleanup_media_trash() -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn asset_directory_lookup_matches_storage_key_prefixes() {
+        let keys = [
+            "video/clip/playback.mp4",
+            "video/clip/extra/track.mp4",
+            "images/album-long/original/source.jpg",
+            "images/no-trailing-slash",
+            "thumbnail/cover.webp",
+        ];
+        let directories = keys
+            .into_iter()
+            .filter_map(asset_directory_prefix)
+            .collect::<HashSet<_>>();
+
+        for prefix in [
+            "video/clip/",
+            "video/clip-long/",
+            "images/album/",
+            "images/album-long/",
+            "images/clip/",
+            "images/no-trailing-slash/",
+        ] {
+            assert_eq!(
+                directories.contains(prefix),
+                keys.iter().any(|key| key.starts_with(prefix)),
+                "{prefix}"
+            );
+        }
+    }
 }
