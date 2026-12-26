@@ -1,6 +1,6 @@
 use super::{
-    CreateUploadSessionRequest, FileDescriptor, MAX_UPLOAD_BYTES, PartSpec, UploadApiError,
-    UploadOperation, VIDEO_CHUNK_SIZE,
+    CreateUploadSessionRequest, FileDescriptor, PartSpec, UploadApiError, UploadOperation,
+    VIDEO_CHUNK_SIZE,
 };
 use cuid2::create_id;
 use sqlx::{Pool, Postgres, Row};
@@ -56,7 +56,7 @@ pub(super) fn validate_file(
     file: &FileDescriptor,
     allowed_mimes: &[&str],
 ) -> Result<(), UploadApiError> {
-    if file.size == 0 || file.size > MAX_UPLOAD_BYTES {
+    if file.size == 0 {
         return Err(UploadApiError::bad_request(
             "invalid_file_size",
             "ファイルサイズが許容範囲外です",
@@ -81,6 +81,20 @@ pub(super) fn validate_file(
         ));
     }
     Ok(())
+}
+
+pub(super) fn total_part_bytes(parts: &[PartSpec]) -> Result<i64, UploadApiError> {
+    parts
+        .iter()
+        .try_fold(0_i64, |total, part| {
+            total.checked_add(i64::try_from(part.expected_size).ok()?)
+        })
+        .ok_or_else(|| {
+            UploadApiError::bad_request(
+                "invalid_upload_size",
+                "ファイルサイズの合計が記録可能な範囲を超えています",
+            )
+        })
 }
 
 pub(super) async fn validate_request(

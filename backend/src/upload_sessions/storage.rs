@@ -64,7 +64,7 @@ pub(super) async fn check_disk_space(temporary: u64, media: u64) -> io::Result<(
             return require_space(
                 "一時領域・保存先",
                 available(&temporary_fs).min(available(&media_fs)),
-                temporary + media,
+                temporary.saturating_add(media),
             );
         }
         require_space("一時領域", available(&temporary_fs), temporary)?;

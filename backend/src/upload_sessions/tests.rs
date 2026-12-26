@@ -76,6 +76,28 @@ fn video_parts_use_eight_mebibyte_chunks_and_keep_the_remainder() {
 }
 
 #[test]
+fn large_video_parts_fit_in_a_session_total() {
+    let size = 5 * 1024 * 1024 * 1024 + 1;
+    let source = FileDescriptor {
+        name: "video.mp4".into(),
+        mime_type: "video/mp4".into(),
+        size,
+        sha256: "a".repeat(64),
+        part_sha256: Some(vec!["b".repeat(64); 641]),
+    };
+    let mut parts = build_video_parts(UploadOperation::Update, &Some(source), &None).unwrap();
+    assert_eq!(parts.len(), 641);
+    assert_eq!(parts.last().unwrap().expected_size, 1);
+    assert_eq!(total_part_bytes(&parts).unwrap(), size as i64);
+
+    parts[0].expected_size = i64::MAX as u64;
+    assert_eq!(
+        total_part_bytes(&parts).unwrap_err().code,
+        "invalid_upload_size"
+    );
+}
+
+#[test]
 fn disk_estimate_includes_generated_media_even_for_existing_images() {
     let mib = 1024 * 1024;
     assert_eq!(processing_media_bytes("image", 0), 16 * mib);

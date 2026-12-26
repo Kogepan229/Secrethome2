@@ -1,13 +1,13 @@
 use super::repository::{clear_session_inputs, mark_failed};
 use super::storage::{check_disk_space, processing_media_bytes, session_part_path};
 use super::validation::{
-    build_video_parts, normalize_description, validate_file, validate_part_bytes, validate_path_id,
-    validate_request,
+    build_video_parts, normalize_description, total_part_bytes, validate_file, validate_part_bytes,
+    validate_path_id, validate_request,
 };
 use super::{
     ApiErrorBody, CreateUploadSessionRequest, CreateUploadSessionResponse, ImageManifestRequest,
-    MAX_UPLOAD_BYTES, MediaRequest, PartSpec, SESSION_TTL_HOURS, UploadApiError, UploadOperation,
-    UploadPartResponse, UploadSessionListQuery, UploadSessionStatus,
+    MediaRequest, PartSpec, SESSION_TTL_HOURS, UploadApiError, UploadOperation, UploadPartResponse,
+    UploadSessionListQuery, UploadSessionStatus,
 };
 use actix_web::{HttpResponse, Responder, delete, post, put, web};
 use anyhow::{Context, Result};
@@ -123,16 +123,10 @@ pub async fn create_upload_session_handler(
         }
     }
 
-    let expected_bytes: u64 = parts.iter().map(|part| part.expected_size).sum();
-    if expected_bytes > MAX_UPLOAD_BYTES {
-        return Err(UploadApiError::bad_request(
-            "upload_too_large",
-            "セッション全体のファイルサイズが2 GiBを超えています",
-        ));
-    }
+    let expected_bytes = total_part_bytes(&parts)?;
     check_disk_space(
-        expected_bytes,
-        processing_media_bytes(media_type, expected_bytes),
+        expected_bytes as u64,
+        processing_media_bytes(media_type, expected_bytes as u64),
     )
     .await
     .map_err(UploadApiError::storage)?;
@@ -161,7 +155,7 @@ pub async fn create_upload_session_handler(
     .bind(media_type)
     .bind(&request.title)
     .bind(&request.description)
-    .bind(expected_bytes as i64)
+    .bind(expected_bytes)
     .bind(expected_source_sha256)
     .bind(SESSION_TTL_HOURS)
     .execute(&mut *tx)
@@ -519,7 +513,9 @@ pub(super) fn status_from_row(row: sqlx::postgres::PgRow) -> UploadSessionStatus
     let progress = match state.as_str() {
         "processing" => processing_progress,
         "completed" => 100,
-        _ if expected_bytes > 0 => ((uploaded_bytes * 100) / expected_bytes) as i32,
+        _ if expected_bytes > 0 => {
+            (i128::from(uploaded_bytes) * 100 / i128::from(expected_bytes)).min(100) as i32
+        }
         _ => 0,
     };
     let error_code: Option<String> = row.get("error_code");

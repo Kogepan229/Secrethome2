@@ -4,8 +4,6 @@ import { useProgressBar } from "@/components/form/ProgressBar";
 import type { UploadFileDescriptor } from "../utils/uploadHash";
 import { describeUploadFiles, getUploadErrorMessage, type PreparedUpload, runUploadSession } from "../utils/uploadSession";
 
-const MAX_UPLOAD_BYTES = 2 * 1024 ** 3;
-
 export function useUploadSession() {
   const [phase, setPhase] = useState<"preparing" | "uploading">();
   const [isQueued, setIsQueued] = useState(false);
@@ -23,11 +21,6 @@ export function useUploadSession() {
   ) {
     if (active.current) return;
     const uploadFiles = video ? [video, ...files] : files;
-    const totalBytes = uploadFiles.reduce((total, file) => total + file.size, 0);
-    if (totalBytes > MAX_UPLOAD_BYTES) {
-      setUploadError("送信するファイルの合計は2 GiB以下にしてください。");
-      return;
-    }
     const controller = new AbortController();
     active.current = controller;
     setPhase(uploadFiles.length > 0 ? "preparing" : "uploading");
