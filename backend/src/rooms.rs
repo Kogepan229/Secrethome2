@@ -8,12 +8,35 @@ use crate::{
 };
 
 pub fn configure(cfg: &mut web::ServiceConfig) {
-    cfg.service(room_header)
+    cfg.service(room_exists)
+        .service(room_header)
         .service(access_room)
         .service(list_rooms)
         .service(get_room)
         .service(create_room)
         .service(update_room);
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RoomExistsQuery {
+    room_id: String,
+}
+
+#[get("/api/rooms/exists")]
+async fn room_exists(
+    pool: web::Data<PgPool>,
+    query: web::Query<RoomExistsQuery>,
+) -> Result<HttpResponse, AppError> {
+    let exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM rooms WHERE id = $1)")
+        .bind(&query.room_id)
+        .fetch_one(pool.get_ref())
+        .await?;
+    Ok(if exists {
+        HttpResponse::NoContent().finish()
+    } else {
+        HttpResponse::NotFound().finish()
+    })
 }
 
 #[get("/internal/rooms/{id}/header")]

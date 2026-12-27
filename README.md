@@ -225,6 +225,8 @@ docker compose --env-file .env.production logs -f backend main nginx
 curl --fail http://<server-lan-ip>:<HTTP_PORT>/healthz
 ```
 
+ルーム ID の存在確認には `GET /api/rooms/exists?roomId=<ルームID>` を使います。`roomId` は URL エンコードしてください。ルームが存在すれば `204 No Content`、存在しなければ `404 Not Found` を返します。
+
 ブラウザーから次も確認してください。
 
 1. `/admin`で動画用または画像用ルームを作成できる。
