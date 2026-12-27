@@ -4,6 +4,7 @@ import type { UploadFileDescriptor, UploadHashInput, UploadHashMessage } from ".
 
 export const VIDEO_CHUNK_SIZE = 8 * 1024 * 1024;
 const UPLOAD_CONCURRENCY = 5;
+const SESSION_POST_RETRY = { limit: 1, methods: ["post"], retryOnTimeout: true };
 
 export type UploadOperation = "create" | "update";
 export type UploadPartKind = "video_chunk" | "thumbnail" | "image";
@@ -29,6 +30,7 @@ export type UploadPart = {
   index: number;
   clientId: string | null;
   expectedSize: number;
+  stored?: boolean;
 };
 
 export type CreateUploadSessionResponse = {
@@ -170,7 +172,9 @@ export async function describeUploadFiles(
 }
 
 export async function createUploadSession(request: CreateUploadSessionRequest): Promise<CreateUploadSessionResponse> {
-  return fileApi.post("upload-sessions", { json: request }).json<CreateUploadSessionResponse>();
+  return fileApi
+    .post("upload-sessions", { json: { ...request, resume: true }, retry: SESSION_POST_RETRY })
+    .json<CreateUploadSessionResponse>();
 }
 
 export function getVideoPartSources(session: CreateUploadSessionResponse, video?: File, thumbnail?: File): PartSource[] {
@@ -208,6 +212,8 @@ export async function uploadSessionParts(
     return;
   }
   const totalBytes = sources.reduce((sum, source) => sum + source.part.expectedSize, 0);
+  const pendingSources = sources.filter(({ part }) => !part.stored);
+  const storedBytes = totalBytes - pendingSources.reduce((sum, source) => sum + source.part.expectedSize, 0);
   const transferredByPart = new Map<string, number>();
   let cursor = 0;
 
@@ -217,15 +223,15 @@ export async function uploadSessionParts(
   let firstError: unknown;
   const worker = async () => {
     try {
-      while (!controller.signal.aborted && cursor < sources.length) {
-        const source = sources[cursor++];
+      while (!controller.signal.aborted && cursor < pendingSources.length) {
+        const source = pendingSources[cursor++];
         await uploadPart(
           sessionId,
           source,
           (bytes) => {
             if (controller.signal.aborted) return;
             transferredByPart.set(source.part.id, bytes);
-            const transferred = [...transferredByPart.values()].reduce((sum, value) => sum + value, 0);
+            const transferred = [...transferredByPart.values()].reduce((sum, value) => sum + value, storedBytes);
             onProgress(Math.min(100, Math.round((transferred / totalBytes) * 100)));
           },
           controller.signal,
@@ -240,8 +246,11 @@ export async function uploadSessionParts(
   };
 
   try {
+    if (storedBytes > 0 && pendingSources.length > 0) {
+      onProgress(Math.round((storedBytes / totalBytes) * 100));
+    }
     // Workers absorb errors until every in-flight XHR has settled.
-    await Promise.all(Array.from({ length: Math.min(UPLOAD_CONCURRENCY, sources.length) }, worker));
+    await Promise.all(Array.from({ length: Math.min(UPLOAD_CONCURRENCY, pendingSources.length) }, worker));
     if (firstError) throw firstError;
     controller.signal.throwIfAborted();
     onProgress(100);
@@ -251,7 +260,7 @@ export async function uploadSessionParts(
 }
 
 export async function finalizeUploadSession(sessionId: string): Promise<void> {
-  await fileApi.post(`upload-sessions/${sessionId}/finalize`);
+  await fileApi.post(`upload-sessions/${sessionId}/finalize`, { retry: SESSION_POST_RETRY });
 }
 
 export async function cancelUploadSession(sessionId: string): Promise<void> {
@@ -268,8 +277,8 @@ export async function retryUploadSession(sessionId: string): Promise<void> {
 
 export async function getUploadErrorMessage(error: unknown): Promise<string> {
   if (error instanceof HTTPError) {
-    const body = await error.response.json<{ message?: string }>().catch(() => null);
-    return body?.message ?? `アップロードAPIがエラーを返しました (${error.response.status})`;
+    const body = error.data as { message?: unknown } | undefined;
+    return typeof body?.message === "string" ? body.message : `アップロードAPIがエラーを返しました (${error.response.status})`;
   }
   return error instanceof Error ? error.message : "不明なエラーが発生しました";
 }
@@ -285,16 +294,9 @@ export async function runUploadSession(
   signal: AbortSignal,
 ): Promise<void> {
   signal.throwIfAborted();
-  // Obtain the ID even if navigation happens during creation, so we can cancel it.
   const session = await createUploadSession(prepared.request);
-  try {
-    signal.throwIfAborted();
-    await uploadSessionParts(session.id, prepared.sources(session), onProgress, signal);
-    signal.throwIfAborted();
-    await finalizeUploadSession(session.id);
-  } catch (error) {
-    // uploadSessionParts has stopped all workers before cancellation deletes their files.
-    await cancelUploadSession(session.id).catch(() => undefined);
-    throw error;
-  }
+  signal.throwIfAborted();
+  await uploadSessionParts(session.id, prepared.sources(session), onProgress, signal);
+  signal.throwIfAborted();
+  await finalizeUploadSession(session.id);
 }

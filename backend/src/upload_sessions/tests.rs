@@ -149,6 +149,69 @@ fn part_validation_checks_size_and_hash() {
 }
 
 #[sqlx::test(migrations = "./migrations")]
+async fn create_resumes_an_existing_upload_and_maps_current_client_ids(pool: Pool<Postgres>) {
+    insert_uploading_session(&pool, true).await;
+    sqlx::query(
+        "UPDATE upload_parts SET original_name = 'first.png', client_id = 'old-first'
+         WHERE id = 'testpart001'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO upload_parts
+         (id, session_id, kind, \"index\", client_id, original_name, mime_type,
+          expected_size, expected_sha256)
+         VALUES ('testpart002', 'testsession1', 'image', 1, 'old-second', 'second.png',
+                 'image/png', 1, repeat('b', 64))",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO upload_session_images (session_id, \"index\", part_id)
+         VALUES ('testsession1', 0, 'testpart001'), ('testsession1', 1, 'testpart002')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let app = actix_test::init_service(
+        App::new()
+            .app_data(web::Data::new(pool))
+            .service(create_upload_session_handler),
+    )
+    .await;
+    let request = actix_test::TestRequest::post()
+        .uri("/file-api/upload-sessions")
+        .set_json(serde_json::json!({
+            "resume": true,
+            "operation": "create",
+            "roomId": "testroom",
+            "title": " Title ",
+            "tagIds": [],
+            "media": {"type": "image", "manifest": [
+                {"kind": "upload", "clientId": "new-first", "file": {
+                    "name": "first.png", "mimeType": "image/png", "size": 1, "sha256": "a".repeat(64)
+                }},
+                {"kind": "upload", "clientId": "new-second", "file": {
+                    "name": "second.png", "mimeType": "image/png", "size": 1, "sha256": "b".repeat(64)
+                }}
+            ]}
+        }))
+        .to_request();
+    let response = actix_test::call_service(&app, request).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let session: serde_json::Value = actix_test::read_body_json(response).await;
+    assert_eq!(session["id"], "testsession1");
+    assert_eq!(session["parts"][0]["id"], "testpart001");
+    assert_eq!(session["parts"][0]["clientId"], "new-first");
+    assert_eq!(session["parts"][0]["stored"], true);
+    assert_eq!(session["parts"][1]["id"], "testpart002");
+    assert_eq!(session["parts"][1]["clientId"], "new-second");
+    assert_eq!(session["parts"][1]["stored"], false);
+}
+
+#[sqlx::test(migrations = "./migrations")]
 async fn finalize_rejects_missing_parts(pool: Pool<Postgres>) {
     insert_uploading_session(&pool, false).await;
     let queue_ready = Notify::new();

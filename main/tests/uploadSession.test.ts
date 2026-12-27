@@ -191,3 +191,17 @@ test("successful uploads respect the concurrency limit and finish at 100 percent
   assert.equal(UploadRequest.aborted.length, 0);
   assert.equal(progress, 100);
 });
+
+test("resuming sends only missing parts and includes stored bytes in progress", async () => {
+  const [first, second] = sources;
+  const progress: number[] = [];
+  const upload = uploadSessionParts("session", [{ ...first, part: { ...first.part, stored: true } }, second], (value) =>
+    progress.push(value),
+  );
+  assert.deepEqual(progress, [50]);
+  assert.equal(UploadRequest.sent.length, 1);
+  assert.ok(UploadRequest.sent[0].url.endsWith("/part1"));
+  UploadRequest.sent[0].complete();
+  await upload;
+  assert.equal(progress.at(-1), 100);
+});

@@ -167,6 +167,8 @@ enum ImageManifestRequest {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateUploadSessionRequest {
+    #[serde(default)]
+    resume: bool,
     operation: UploadOperation,
     room_id: String,
     content_id: Option<String>,
@@ -184,6 +186,7 @@ pub struct UploadPartResponse {
     index: i32,
     client_id: Option<String>,
     expected_size: u64,
+    stored: bool,
 }
 
 #[derive(Debug, Serialize)]

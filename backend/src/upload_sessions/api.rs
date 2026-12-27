@@ -13,9 +13,10 @@ use actix_web::{HttpResponse, Responder, delete, post, put, web};
 use anyhow::{Context, Result};
 use cuid2::create_id;
 use futures_util::StreamExt;
+use serde_json::{Map, json};
 use sha2::{Digest, Sha256};
 use sqlx::{Pool, Postgres, Row, Transaction};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use tokio::{
     fs::{self, File},
     io::AsyncWriteExt,
@@ -124,13 +125,6 @@ pub async fn create_upload_session_handler(
     }
 
     let expected_bytes = total_part_bytes(&parts)?;
-    check_disk_space(
-        expected_bytes as u64,
-        processing_media_bytes(media_type, expected_bytes as u64),
-    )
-    .await
-    .map_err(UploadApiError::storage)?;
-
     let session_id = create_id();
     let result_content_id = request.content_id.clone().unwrap_or_else(create_id);
     let expected_source_sha256 = match &request.media {
@@ -140,6 +134,33 @@ pub async fn create_upload_session_handler(
         MediaRequest::Image { .. } => None,
     };
     let mut tx = pool.begin().await.map_err(UploadApiError::internal)?;
+    if request.resume {
+        // Serialize lookup and creation for concurrent retries in the same room.
+        sqlx::query("SELECT id FROM rooms WHERE id = $1 FOR NO KEY UPDATE")
+            .bind(&request.room_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(UploadApiError::internal)?;
+        if let Some(session) = find_resumable_session(
+            &mut tx,
+            &request,
+            &parts,
+            media_type,
+            expected_source_sha256.as_deref(),
+        )
+        .await?
+        {
+            tx.commit().await.map_err(UploadApiError::internal)?;
+            return Ok(web::Json(session));
+        }
+    }
+    check_disk_space(
+        expected_bytes as u64,
+        processing_media_bytes(media_type, expected_bytes as u64),
+    )
+    .await
+    .map_err(UploadApiError::storage)?;
+
     let insert_result = sqlx::query(
         "INSERT INTO upload_sessions
          (id, operation, room_id, target_content_id, result_content_id, media_type, title,
@@ -248,6 +269,7 @@ pub async fn create_upload_session_handler(
             index: part.index,
             client_id: part.client_id,
             expected_size: part.expected_size,
+            stored: false,
         })
         .collect();
     Ok(web::Json(CreateUploadSessionResponse {
@@ -256,6 +278,117 @@ pub async fn create_upload_session_handler(
         state: "uploading".to_string(),
         expires_at,
         parts: response_parts,
+    }))
+}
+
+async fn find_resumable_session(
+    tx: &mut Transaction<'_, Postgres>,
+    request: &CreateUploadSessionRequest,
+    parts: &[PartSpec],
+    media_type: &str,
+    source_sha256: Option<&str>,
+) -> Result<Option<CreateUploadSessionResponse>, UploadApiError> {
+    // Client IDs change when the form is submitted again. Match the actual
+    // upload plan, then return the stored IDs with the current form's client IDs.
+    let part_key = |kind: &str, index| format!("{kind}:{index}");
+    let parts_by_key: HashMap<_, _> = parts
+        .iter()
+        .map(|part| (part_key(part.kind, part.index), part))
+        .collect();
+    let expected_parts: Map<_, _> = parts_by_key
+        .iter()
+        .map(|(key, part)| {
+            (
+                key.clone(),
+                json!([
+                    part.original_name,
+                    part.mime_type,
+                    part.expected_size,
+                    part.expected_sha256
+                ]),
+            )
+        })
+        .collect();
+    let mut existing_images = Map::new();
+    if let MediaRequest::Image { manifest } = &request.media {
+        for (index, entry) in manifest.iter().enumerate() {
+            if let ImageManifestRequest::Existing { asset_id } = entry {
+                existing_images.insert(index.to_string(), json!(asset_id));
+            }
+        }
+    }
+
+    let session = sqlx::query(
+        "SELECT s.id, s.result_content_id, s.expires_at::text AS expires_at
+         FROM upload_sessions s
+         WHERE s.room_id = $1 AND s.operation = $2::upload_operation
+           AND s.target_content_id IS NOT DISTINCT FROM $3
+           AND s.media_type = $4::room_type AND s.title = $5
+           AND s.description IS NOT DISTINCT FROM $6
+           AND s.expected_source_sha256 IS NOT DISTINCT FROM $7
+           AND s.state = 'uploading' AND s.expires_at > statement_timestamp()
+           AND ARRAY(SELECT tag_id FROM upload_session_tags
+                     WHERE session_id = s.id ORDER BY \"order\") = $8::text[]
+           AND COALESCE((SELECT jsonb_object_agg(p.kind::text || ':' || p.index,
+                                   jsonb_build_array(p.original_name, p.mime_type,
+                                                     p.expected_size, p.expected_sha256))
+                         FROM upload_parts p WHERE p.session_id = s.id), '{}'::jsonb) = $9::text::jsonb
+           AND COALESCE((SELECT jsonb_object_agg(i.index, i.existing_asset_id)
+                         FROM upload_session_images i
+                         WHERE i.session_id = s.id AND i.existing_asset_id IS NOT NULL),
+                        '{}'::jsonb) = $10::text::jsonb
+         ORDER BY s.created_at DESC, s.id DESC LIMIT 1 FOR NO KEY UPDATE",
+    )
+    .bind(&request.room_id)
+    .bind(request.operation.as_str())
+    .bind(&request.content_id)
+    .bind(media_type)
+    .bind(&request.title)
+    .bind(&request.description)
+    .bind(source_sha256)
+    .bind(&request.tag_ids)
+    .bind(serde_json::Value::Object(expected_parts).to_string())
+    .bind(serde_json::Value::Object(existing_images).to_string())
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(UploadApiError::internal)?;
+    let Some(session) = session else {
+        return Ok(None);
+    };
+    let session_id: String = session.get("id");
+    let rows = sqlx::query(
+        "SELECT id, kind::text AS kind, \"index\", stored FROM upload_parts
+         WHERE session_id = $1 ORDER BY kind, \"index\"",
+    )
+    .bind(&session_id)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(UploadApiError::internal)?;
+    let parts = rows
+        .into_iter()
+        .map(|row| {
+            let kind: String = row.get("kind");
+            let index: i32 = row.get("index");
+            let part = parts_by_key
+                .get(&part_key(&kind, index))
+                .context("Could not map resumed upload part")
+                .map_err(UploadApiError::internal)?;
+            Ok(UploadPartResponse {
+                id: row.get("id"),
+                kind,
+                index,
+                client_id: part.client_id.clone(),
+                expected_size: part.expected_size,
+                stored: row.get("stored"),
+            })
+        })
+        .collect::<Result<Vec<_>, UploadApiError>>()?;
+    Ok(Some(CreateUploadSessionResponse {
+        id: session_id,
+        content_id: session.get("result_content_id"),
+        state: "uploading".to_string(),
+        expires_at: session.get("expires_at"),
+        parts,
     }))
 }
 
