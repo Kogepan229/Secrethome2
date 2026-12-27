@@ -28,15 +28,13 @@ async fn room_exists(
     pool: web::Data<PgPool>,
     query: web::Query<RoomExistsQuery>,
 ) -> Result<HttpResponse, AppError> {
-    let exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM rooms WHERE id = $1)")
-        .bind(&query.room_id)
-        .fetch_one(pool.get_ref())
-        .await?;
-    Ok(if exists {
-        HttpResponse::NoContent().finish()
-    } else {
-        HttpResponse::NotFound().finish()
-    })
+    let body = sqlx::query_scalar(
+        "SELECT json_build_object('roomType', room_type)::text FROM rooms WHERE id = $1",
+    )
+    .bind(&query.room_id)
+    .fetch_optional(pool.get_ref())
+    .await?;
+    Ok(optional_json(body))
 }
 
 #[get("/internal/rooms/{id}/header")]
