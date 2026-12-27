@@ -69,7 +69,7 @@ function TagGroupInfo({ tagGroup }: { tagGroup: TagGroupSchema | undefined }) {
         {tagGroup.description && <p className="mt-1 text-sm text-disabled-gray">{tagGroup.description}</p>}
       </div>
       <h2 className={`${sectionTitleClass} mt-6 mb-2`}>タグ追加</h2>
-      <TagCreateForm tagGroupId={tagGroup.id} />
+      <TagCreateForm key={tagGroup.id} tagGroupId={tagGroup.id} />
       <h2 className={`${sectionTitleClass} mt-6 mb-2`}>タグリスト</h2>
       <TagList tagGroupId={tagGroup.id} />
     </>
